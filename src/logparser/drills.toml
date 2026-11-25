@@ -92,17 +92,6 @@ pool = { yaku = ["sanshoku-doujun", "ittsu", "chanta", "junchan", "honitsu", "ch
 trap = { open = true }
 lookalikes = 0.5
 
-# Hands holding dora that the dora indicators (kan dora included) name; a hand whose only
-# dora are red fives or ura dora isn't taken. About half hold the dora of an indicator that
-# wraps round (9 names 1, North names East, Chun names Haku); the rest are lookalikes.
-# Skill: reading dora indicators.
-[[drill]]
-key = "hidden-dora"
-target = 1000
-pool = { yaku = "dora" }
-trap = { tags = "wraparound-dora" }
-lookalikes = 0.5
-
 # Haneman and above. Sanbaiman, kazoe yakuman and yakuman are about 1 in 100 of these
 # hands in real games; here they make up a fifth of the drill. They are about 1 in 1,200
 # of all hands, so this drill needs the logs of many more games than most.

@@ -145,7 +145,6 @@ The catalogue holds every drill in the drill table, each aiming for 1,000 hands:
 | `open-hand-fu` | Open hands with 1–4 han | About half `open-pinfu-shape`, half lookalikes |
 | `mangan-or-not` | Hands with 3–4 han | About half `fu-mangan`, half lookalikes |
 | `open-hand-han` | Hands with sanshoku, ittsu, chanta, junchan, honitsu or chinitsu | About half open, half closed lookalikes |
-| `hidden-dora` | Hands holding dora named by the dora indicators | About half `wraparound-dora`, half lookalikes |
 | `big-hands` | Haneman and above | A fifth sanbaiman, kazoe yakuman or yakuman |
 | `tsumo-payments` | Tsumo hands | |
 | `ron-payments` | Ron hands | |

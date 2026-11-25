@@ -342,7 +342,7 @@ def numbered(count: int, start: int = 0, **values) -> list[dict]:
 def test_the_catalogue_holds_every_drill_in_the_drill_table_each_aiming_for_1000():
     assert [(drill.key, drill.target) for drill in load_catalogue()] == [
         ("everything", 1000), ("fu-rounding-edge", 1000), ("tricky-waits", 1000), ("high-fu", 1000),
-        ("open-hand-fu", 1000), ("mangan-or-not", 1000), ("open-hand-han", 1000), ("hidden-dora", 1000),
+        ("open-hand-fu", 1000), ("mangan-or-not", 1000), ("open-hand-han", 1000),
         ("big-hands", 1000), ("tsumo-payments", 1000), ("ron-payments", 1000)]
 
 
@@ -405,20 +405,6 @@ def test_open_hand_han_takes_hands_with_a_yaku_worth_less_open_half_of_them_clos
 
     drawn = drawn_ids(open_hand_han)
     assert (len(drawn & ids(open_hands)), len(drawn & ids(closed_hands)), len(drawn)) == (500, 500, 1000)
-
-
-def test_hidden_dora_takes_hands_holding_dora_half_of_them_named_by_an_indicator_that_wraps_round():
-    wraparound = numbered(800, yaku=["riichi", "dora"], doraCount=1, tags=["wraparound-dora"])
-    lookalikes = numbered(800, 800, yaku=["tanyao", "dora", "aka-dora"], doraCount=3, open=True)
-    # Red fives and ura dora: dora a player doesn't find by reading the dora indicators.
-    other_dora = (numbered(400, 1600, yaku=["riichi", "aka-dora"], doraCount=1)
-                  + numbered(400, 2000, yaku=["riichi", "ura-dora"], doraCount=2))
-    no_dora = numbered(400, 2400)
-
-    hidden_dora = shipped_drill("hidden-dora", wraparound + lookalikes + other_dora + no_dora)
-
-    drawn = drawn_ids(hidden_dora)
-    assert (len(drawn & ids(wraparound)), len(drawn & ids(lookalikes)), len(drawn)) == (500, 500, 1000)
 
 
 def test_big_hands_takes_haneman_and_above_giving_a_fifth_of_the_drill_to_sanbaiman_kazoe_yakuman_and_yakuman():
