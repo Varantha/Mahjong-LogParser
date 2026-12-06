@@ -348,7 +348,6 @@ def test_the_catalogue_holds_every_drill_in_the_drill_table_each_aiming_for_1000
 
 @pytest.mark.parametrize("key, tag", [
     ("fu-rounding-edge", "knife-edge-fu"),
-    ("tricky-waits", "ambiguous-wait"),
     ("high-fu", "high-fu"),
 ])
 def test_a_drill_on_a_tag_that_gives_nothing_away_takes_only_hands_with_that_tag(key, tag):
@@ -358,6 +357,18 @@ def test_a_drill_on_a_tag_that_gives_nothing_away_takes_only_hands_with_that_tag
     drill = shipped_drill(key, tagged + untagged)
 
     assert (len(drill.hand_ids), drawn_ids(drill) <= ids(tagged)) == (1000, True)
+
+
+def test_tricky_waits_takes_a_fifth_each_of_pinfu_and_the_two_rare_kinds_of_fork_and_the_rest_hidden_wait_fu():
+    regrouped = numbered(150, tags=["ambiguous-wait", "regrouped-sets"])
+    triplet = numbered(150, 150, tags=["ambiguous-wait", "triplet-or-sequence"])
+    hidden = numbered(1500, 300, tags=["ambiguous-wait", "hidden-wait-fu"])
+    pinfu = numbered(1500, 1800, tags=["ambiguous-wait", "pinfu-beats-wait-fu"])
+    no_kind = numbered(1500, 3300, tags=["ambiguous-wait"])
+
+    drawn = drawn_ids(shipped_drill("tricky-waits", regrouped + triplet + hidden + pinfu + no_kind))
+
+    assert [len(drawn & ids(hands)) for hands in (regrouped + triplet, hidden, pinfu, no_kind)] == [200, 600, 200, 0]
 
 
 def test_everything_draws_1000_hands_of_every_kind():

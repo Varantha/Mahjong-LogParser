@@ -47,13 +47,23 @@ key = "fu-rounding-edge"
 target = 1000
 pool = { tags = "knife-edge-fu" }
 
-# Hands whose tiles split into sets and a pair in more than one way, at different fu,
-# counting only the splits that have a yaku.
+# Hands whose tiles split into sets and a pair in more than one way, at different fu and at
+# different points, counting only the splits that have a yaku. The four kinds of fork are tags
+# of their own, and a hand whose splits all pay the same points has none, so it is left out:
+# the choice costs nothing there. Most such hands are plain pinfu hands with an obvious answer,
+# so pinfu-beats-wait-fu is kept to a fifth. The rarer forks, regrouped sets and a triplet read
+# as a sequence, take another fifth, and a wait that hides fu, the commonest fork with something
+# to find, takes three fifths.
 # Skill: choosing the highest-scoring way to split the tiles.
 [[drill]]
 key = "tricky-waits"
 target = 1000
-pool = { tags = "ambiguous-wait" }
+pool = { tags = ["regrouped-sets", "triplet-or-sequence", "hidden-wait-fu", "pinfu-beats-wait-fu"] }
+quotas = [
+  { share = 0.2, where = { tags = ["regrouped-sets", "triplet-or-sequence"] } },
+  { share = 0.6, where = { tags = "hidden-wait-fu" } },
+  { share = 0.2, where = { tags = "pinfu-beats-wait-fu" } },
+]
 
 # Hands with 50 fu or more, as ingest's high-fu threshold sets it, and 4 han or fewer,
 # so the fu still decide the points.

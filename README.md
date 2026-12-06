@@ -23,8 +23,9 @@ Database dumps ───── import-dump ───┼─► Log store ──(s
 - its tiles and calls, in `mpsz` notation, with each call also as its call string, such as `c423p` (below)
 - its situation (winds, dealer, honba, riichi sticks, tsumo or ron, riichi, ippatsu, last tile, rinshan, chankan, first draw), worked out from the game's moves, and whether it is the second winner of a double ron, which collects none of the honba and riichi sticks on the table
 - its answer key: the yaku, han, fu, limit tier, points and payments Tenhou recorded, plus the raw fu and the fu breakdown once the cross-check (below) has matched
+- once the cross-check has matched, its splits: every way of reading the tiles as four sets and a pair that has a yaku, each with its sets, the set the winning tile completed, and its han, fu and points
 - its plain values, the facts drills filter on directly: han, fu, raw fu, limit tier, dealer, tsumo or ron, open or closed, yaku, dora count, honba, riichi sticks and call types
-- its tags, such as `kuisagari`
+- its tags, such as `kuisagari`, or `ambiguous-wait` for a hand whose splits differ in fu. An ambiguous-wait hand also has at most one tag naming the kind of fork: `pinfu-beats-wait-fu` (the pinfu split beats a split with more fu), `regrouped-sets` (a cheaper split regroups the tiles into other sets), `triplet-or-sequence` (the winning tile completes a triplet in one split and a sequence in another) or `hidden-wait-fu` (the same sets, won on a wait that gives fu). A hand whose splits all pay the same points has none of the four
 - a link to the round in Tenhou's replay viewer, for debugging
 
 Every hand then goes through these checks:
@@ -140,7 +141,7 @@ The catalogue holds every drill in the drill table, each aiming for 1,000 hands:
 |---|---|---|
 | `everything` | Any hand, at real-game frequency | |
 | `fu-rounding-edge` | `knife-edge-fu` | |
-| `tricky-waits` | `ambiguous-wait` | |
+| `tricky-waits` | `regrouped-sets`, `triplet-or-sequence`, `hidden-wait-fu` or `pinfu-beats-wait-fu` | A fifth `pinfu-beats-wait-fu`, a fifth `regrouped-sets` or `triplet-or-sequence`, three fifths `hidden-wait-fu` |
 | `high-fu` | `high-fu` | |
 | `open-hand-fu` | Open hands with 1–4 han | About half `open-pinfu-shape`, half lookalikes |
 | `mangan-or-not` | Hands with 3–4 han | About half `fu-mangan`, half lookalikes |
