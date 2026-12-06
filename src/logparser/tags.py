@@ -54,7 +54,7 @@ def _ambiguous_wait(hand: dict, settings: TagSettings) -> bool:
     """The hand's tiles split into sets and a pair in more than one way, and the split chosen changes
     the fu. Only splits that have a yaku count: a split without one can't win. Tenhou scores the split
     worth the most points."""
-    return len(set(hand["splitFu"] or [])) > 1
+    return len({split["fu"] for split in hand["splits"] or []}) > 1
 
 
 def _open_pinfu_shape(hand: dict, settings: TagSettings) -> bool:

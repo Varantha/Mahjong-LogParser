@@ -225,7 +225,7 @@ def test_a_hand_with_an_ambiguous_wait_keeps_the_fu_tenhou_gave_the_split_worth_
 
 
 @pytest.mark.parametrize(
-    ("xml", "split_fu"),
+    ("xml", "fu"),
     [
         pytest.param(pinfu_or_tanki(), [30, 40], id="pinfu-or-tanki"),
         pytest.param(triplets_or_runs(), [40, 50], id="triplets-or-runs"),
@@ -234,8 +234,33 @@ def test_a_hand_with_an_ambiguous_wait_keeps_the_fu_tenhou_gave_the_split_worth_
         pytest.param(pinfu_or_tanki_without_a_yaku(), [30], id="a-split-without-a-yaku-is-left-out"),
     ],
 )
-def test_the_fu_of_every_split_that_has_a_yaku_is_worked_out(xml, split_fu):
-    assert only_hand(xml)["splitFu"] == split_fu
+def test_every_split_that_has_a_yaku_is_worked_out(xml, fu):
+    assert sorted(split["fu"] for split in only_hand(xml)["splits"]) == fu
+
+
+def test_a_split_records_its_sets_the_set_the_winning_tile_completed_and_its_han_fu_and_points():
+    splits = only_hand(pinfu_or_tanki())["splits"]
+
+    assert sorted(splits, key=lambda split: split["fu"]) == [
+        {"sets": ["234m", "44m", "123p", "456p", "789p"], "completed": "234m", "han": 3, "fu": 30, "points": 3900},
+        {"sets": ["234m", "44m", "123p", "456p", "789p"], "completed": "44m", "han": 2, "fu": 40, "points": 2600},
+    ]
+
+
+def test_a_split_names_a_red_five_as_a_five():
+    splits = only_hand(tanyao_kanchan())["splits"]
+
+    assert [(split["sets"], split["completed"]) for split in splits] == [
+        (["234m", "22p", "456p", "345s", "678s"], "345s")]
+
+
+def test_a_split_names_a_call_as_a_set():
+    wall = Wall()
+    chuns = wall.take("777z")
+    xml = wall_ron(wall, calls=(pon(chuns, called=chuns[1], from_seat=TOIMEN),), concealed="2344m111p999s",
+                   winning="4m", ten="50,1600,0", yaku="20,1", dora=ids(108))
+
+    assert {tuple(split["sets"]) for split in only_hand(xml)["splits"]} == {("234m", "44m", "111p", "999s", "777z")}
 
 
 def test_a_hand_lists_its_tags_once_each_in_a_fixed_order():
