@@ -29,7 +29,7 @@ from logparser.counts import HandCounts
 from logparser.drills import DrawnDrill, Drill, draw_drills
 from logparser.hand_store import HandStore
 
-SCHEMA_VERSION = "2.1.0"
+SCHEMA_VERSION = "2.2.0"
 SCHEMA_PATH = Path(__file__).parent / "schema" / "trainer-bundle.schema.json"
 DEFAULT_CHUNK_SIZE = 200
 # The parts of a hand-store record the trainer sees. Replay links, quarantine

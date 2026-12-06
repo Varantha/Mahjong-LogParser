@@ -6,7 +6,7 @@ from logparser.tags import TAGS, TagSettings
 from logparser.tenhou import parse_log
 from logparser.yaku import TENHOU_YAKU_KEYS
 from tenhou_xml import (CLOSED_HAND, KAMICHA, TOIMEN, Wall, agari, called_win, chi, closed_kan, closed_win, game, ids,
-                        init, m, pon, turns, win)
+                        init, m, pon, riichi, turns, win)
 
 LOG_ID = "2024010112gm-00a9-0000-0123abcd"
 
@@ -261,6 +261,73 @@ def test_a_split_names_a_call_as_a_set():
                    winning="4m", ten="50,1600,0", yaku="20,1", dora=ids(108))
 
     assert {tuple(split["sets"]) for split in only_hand(xml)["splits"]} == {("234m", "44m", "111p", "999s", "777z")}
+
+
+SEAT_1_IN_RIICHI = turns(2) + riichi(1) + turns(4, first_seat=2)
+BEFORE_A_TSUMO = turns(4)
+
+KINDS_OF_FORK = ("hidden-wait-fu", "triplet-or-sequence", "regrouped-sets", "pinfu-beats-wait-fu")
+
+
+def hidden_wait_fu(*, dora: str = "1z", ura: str | None = None, ten: str = "40,2700,0", yaku: str = "1,1,0,1") -> str:
+    # In riichi: 456m 999m 55p 567s 789s, won by tsumo on the 7s. As 56s+7s waiting on 4s-7s the hand has
+    # 30 fu; as 89s+7s, an edge wait, 40 fu, which Tenhou scores.
+    return game(init(), SEAT_1_IN_RIICHI, win(Wall(), concealed="456999m55p56789s", winning="7s", tsumo=True,
+                                              dora=dora, ura=ura, ten=ten, yaku=yaku))
+
+
+def triplet_or_sequence() -> str:
+    # In riichi: 678m 888m 678p 999p 44s, won by ron on the 8m. As 888m completed by the 8m the triplet is
+    # open and the hand has 40 fu; as 678m completed by it the triplet is closed, 50 fu, which Tenhou scores.
+    return game(init(), SEAT_1_IN_RIICHI, win(Wall(), concealed="67888m678999p44s", winning="8m", ten="50,1600,0",
+                                              yaku="1,1"))
+
+
+def regrouped_sets() -> str:
+    # 666m 789m 99m 456p 789p, won by tsumo on the 6m, has 30 fu. Regrouped as 66m 678m 999m 456p 789p
+    # and won on the pair, it has 40 fu, which Tenhou scores. Menzen tsumo only.
+    return game(init(), BEFORE_A_TSUMO, win(Wall(), concealed="6678999m456789p", winning="6m", tsumo=True,
+                                            ten="40,1500,0", yaku="0,1"))
+
+
+def pinfu_beats_wait_fu() -> str:
+    # In riichi: 234m 567m 233445p 88s, won by tsumo on the 4p. As pinfu it has 20 fu and 4 han with tanyao;
+    # as a closed wait for the 4p it has 30 fu and 3 han. Tenhou scores the pinfu.
+    return game(init(), SEAT_1_IN_RIICHI, win(Wall(), concealed="234567m23345p88s", winning="4p", tsumo=True,
+                                              ten="20,5200,0", yaku="1,1,0,1,7,1,8,1"))
+
+
+def baiman_at_two_fu_counts() -> str:
+    # The hidden wait with 9m dora 3 and ura dora 3: 8 han, baiman as 30 fu or 40.
+    return hidden_wait_fu(dora="8m", ura="8m", ten="40,16000,3", yaku="1,1,0,1,52,3,53,3")
+
+
+@pytest.mark.parametrize(("xml", "kind"), [
+    pytest.param(hidden_wait_fu(), "hidden-wait-fu", id="hidden-wait-fu"),
+    pytest.param(triplet_or_sequence(), "triplet-or-sequence", id="triplet-or-sequence"),
+    pytest.param(regrouped_sets(), "regrouped-sets", id="regrouped-sets"),
+    pytest.param(pinfu_beats_wait_fu(), "pinfu-beats-wait-fu", id="pinfu-beats-wait-fu"),
+])
+def test_a_hand_with_an_ambiguous_wait_has_the_one_tag_of_its_kind_of_fork(xml, kind):
+    hand = only_hand(xml)
+
+    assert hand["quarantineReasons"] == []
+    assert "ambiguous-wait" in hand["tags"]
+    assert [key for key in KINDS_OF_FORK if key in hand["tags"]] == [kind]
+
+
+def test_a_hand_whose_splits_all_pay_the_same_points_has_none_of_the_kinds_of_fork():
+    hand = only_hand(baiman_at_two_fu_counts())
+
+    assert hand["quarantineReasons"] == []
+    assert len({split["fu"] for split in hand["splits"]}) == 2 and len({split["points"] for split in hand["splits"]}) == 1
+    assert "ambiguous-wait" in hand["tags"]
+    assert set(KINDS_OF_FORK).isdisjoint(hand["tags"])
+
+
+@pytest.mark.parametrize("xml", [*HANDS_WITHOUT_AN_AMBIGUOUS_WAIT.values()], ids=HANDS_WITHOUT_AN_AMBIGUOUS_WAIT.keys())
+def test_a_hand_without_an_ambiguous_wait_has_none_of_the_kinds_of_fork(xml):
+    assert set(KINDS_OF_FORK).isdisjoint(only_hand(xml)["tags"])
 
 
 def test_a_hand_lists_its_tags_once_each_in_a_fixed_order():

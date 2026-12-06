@@ -30,6 +30,10 @@ HIGH_FU_MOST_HAN = 4
 WRAPAROUND_DORA = {"9m": "1m", "9p": "1p", "9s": "1s", "4z": "1z", "7z": "5z"}  # North names East, Chun names Haku
 
 
+# The kinds of fork an ambiguous-wait hand can hold, each a tag of its own (see _kind_of_fork).
+KINDS_OF_FORK = ("hidden-wait-fu", "triplet-or-sequence", "regrouped-sets", "pinfu-beats-wait-fu")
+
+
 @dataclass(frozen=True)
 class TagSettings:
     """The thresholds of the tags that can be tuned."""
@@ -55,6 +59,49 @@ def _ambiguous_wait(hand: dict, settings: TagSettings) -> bool:
     the fu. Only splits that have a yaku count: a split without one can't win. Tenhou scores the split
     worth the most points."""
     return len({split["fu"] for split in hand["splits"] or []}) > 1
+
+
+def _kind_of_fork(hand: dict) -> str | None:
+    """The kind of fork an ambiguous-wait hand holds, or None for a hand that has none or whose fork costs
+    nothing. Of a hand's splits, the dearest are the ones worth the most points, the cheaper the ones worth
+    less; Tenhou scores a dearest one. The first of these that fits is the kind:
+
+    - None: the hand has no ambiguous-wait, or every split is worth the same points, so the fork changes
+      nothing.
+    - pinfu-beats-wait-fu: the hand scores pinfu, so the splits with more fu, a wait that gives fu, are
+      worth less: the pinfu is worth more than its extra fu.
+    - regrouped-sets: a cheaper split has sets that no dearest split has, so the tiles were regrouped.
+    - triplet-or-sequence: a split's winning tile completed a triplet, so the hand reads as a triplet or
+      a sequence won on the same tile.
+    - hidden-wait-fu: the splits hold the same sets and differ only in the wait, which gives fu.
+    """
+    if not _ambiguous_wait(hand, TagSettings()):
+        return None
+    splits = hand["splits"]
+    dearest = max(split["points"] for split in splits)
+    cheaper = [split for split in splits if split["points"] < dearest]
+    if not cheaper:
+        return None
+    if "pinfu" in hand["plainValues"]["yaku"]:
+        return "pinfu-beats-wait-fu"
+    sets_of_a_dearest_split = {tuple(split["sets"]) for split in splits if split["points"] == dearest}
+    if any(tuple(split["sets"]) not in sets_of_a_dearest_split for split in cheaper):
+        return "regrouped-sets"
+    if any(_is_triplet(split["completed"]) for split in splits):
+        return "triplet-or-sequence"
+    return "hidden-wait-fu"
+
+
+def _is_triplet(completed: str) -> bool:
+    """A set in mpsz, such as `888m`, is a triplet of three of one tile."""
+    return len(completed) == 4 and completed[0] == completed[1] == completed[2]
+
+
+def _has_kind_of_fork(kind: str):
+    def has_kind(hand: dict, settings: TagSettings) -> bool:
+        return _kind_of_fork(hand) == kind
+
+    return has_kind
 
 
 def _open_pinfu_shape(hand: dict, settings: TagSettings) -> bool:
@@ -102,6 +149,7 @@ TAGS = {
     "kuisagari": _kuisagari,
     "wraparound-dora": _wraparound_dora,
     "ambiguous-wait": _ambiguous_wait,
+    **{kind: _has_kind_of_fork(kind) for kind in KINDS_OF_FORK},
     "open-pinfu-shape": _open_pinfu_shape,
     "fu-mangan": _fu_mangan,
     "high-fu": _high_fu,

@@ -58,7 +58,7 @@ def test_every_bundle_file_validates_against_the_schema_at_version_2_1_0(hand_st
     files = bundle_files(tmp_path / "bundle")
     for name, data in files.items():
         Draft202012Validator(schema).validate(data)
-    assert files["manifest.json"]["schemaVersion"] == "2.1.0"
+    assert files["manifest.json"]["schemaVersion"] == "2.2.0"
 
 
 def test_the_manifest_lists_each_drill_with_the_ids_of_its_hands_and_its_chunks_and_counts_them(hand_store, tmp_path):
@@ -228,8 +228,10 @@ def test_each_hand_in_the_bundle_carries_its_tags(tagged_hand_store, tmp_path):
 def test_the_manifest_counts_the_hands_with_each_tag(tagged_hand_store, tmp_path):
     manifest = export_bundle(tagged_hand_store, tmp_path / "bundle", EVERYTHING, built_at=BUILT_AT).manifest
 
-    assert manifest["counts"]["tags"] == {"kuisagari": 1, "wraparound-dora": 1, "ambiguous-wait": 0, "open-pinfu-shape": 0,
-                                           "fu-mangan": 0, "high-fu": 0, "knife-edge-fu": 0}
+    assert manifest["counts"]["tags"] == {"kuisagari": 1, "wraparound-dora": 1, "ambiguous-wait": 0,
+                                           "hidden-wait-fu": 0, "triplet-or-sequence": 0, "regrouped-sets": 0,
+                                           "pinfu-beats-wait-fu": 0, "open-pinfu-shape": 0, "fu-mangan": 0,
+                                           "high-fu": 0, "knife-edge-fu": 0}
 
 
 def test_the_manifest_counts_a_tag_no_bundle_hand_has_as_0(hand_store, tmp_path):
