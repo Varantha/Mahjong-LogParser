@@ -208,6 +208,7 @@ class Shortfall:
     part: str
     wanted: int
     found: int
+    extra: bool = False  # a yakuman extra, which the rest of the drill never makes up
 
 
 @dataclass(frozen=True)
@@ -330,7 +331,7 @@ def _draw(drill: Drill, hands: list[tuple[str, dict]], seed: int) -> DrawnDrill:
     draw(drill.target - len(base), drill.takes_base, base)
     for part in drill.yakuman_parts():
         if (found := draw(part.wanted, part.takes, extras)) < part.wanted:
-            shortfalls.append(Shortfall(part.name, part.wanted, found))
+            shortfalls.append(Shortfall(part.name, part.wanted, found, extra=True))
     return DrawnDrill(drill.key, drill.target, sorted(base), sorted(extras), shortfalls)
 
 

@@ -65,7 +65,7 @@ A named fact derived from a hand, often a trap a player could fall into. Players
 _Avoid_: indicator (clashes with dora indicator), category, flag
 
 **Drill**:
-A set of hands a player picks to practise one scoring skill. Drills are built from tags and plain values.
+A set of hands a player picks to practise one scoring skill. Drills are built from tags and plain values. A drill's base is its target number of hands; its yakuman extras come on top.
 _Avoid_: category, mode, challenge, quiz
 
 **Drill catalogue**:
@@ -77,8 +77,16 @@ The hands a drill may take, described by plain values and tags. A drill with no 
 _Avoid_: filter, candidates
 
 **Quota**:
-A share of a drill kept for the pool hands that also meet some conditions, so they appear more often than in real games.
+A number of a drill's hands kept for the pool hands that also meet some conditions, so they appear more often than in real games.
 _Avoid_: weight, boost
+
+**Split**:
+A share of every part of a drill kept for the hands that also meet a condition, such as 40% dealer hands in every cell.
+_Avoid_: balance, ratio
+
+**Yakuman extra**:
+Yakuman hands a drill adds on top of its target. The base of a drill never takes a yakuman hand.
+_Avoid_: bonus hands, rare hands
 
 ### Verification
 

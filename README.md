@@ -132,34 +132,40 @@ Writes the trainer bundle, replacing any bundle already in its folder. A hand st
 
 The drill catalogue is configuration: adding or retuning a drill means editing [`drills.toml`](src/logparser/drills.toml) and exporting again, with no code changes. Its format is described at the top of that file. Each drill names:
 
-- its **pool**, the hands it may take, as conditions on plain values and tags (`pool = { tsumo = true }`, `pool = { limitTier = ["sanbaiman", "yakuman"] }`, `pool = { tags = "kuisagari" }`). With no pool it takes any hand, at real-game frequency.
-- its **target**, how many hands it aims for.
-- optionally **quotas**, shares of the drill kept for rarer pool hands so they appear more often than in real games.
+- its **pool**, the hands it may take, as conditions on plain values and tags (`pool = { tsumo = true }`, `pool = { limitTier = ["sanbaiman", "kazoe-yakuman"] }`, `pool = { tags = "kuisagari" }`). With no pool it takes any hand, at real-game frequency. One more condition, `kuisagariChangesPoints`, is worked out for drills alone and is no tag, so it is not in the bundle: it takes hands that hold a yaku worth 1 han less when open and would pay other points if they were open when closed, or closed when open.
+- its **target**, how many hands its base has.
+- optionally **quotas**, a count of hands (or a share of the target) kept for the pool hands that also meet some conditions, so rarer hands appear more often than in real games. A hand goes to the first quota that takes it.
+- optionally a **split**, a share of every part of the drill, each quota, the rest and each yakuman extra, kept for the hands that also meet a condition, such as 40% dealer hands in every cell.
+- optionally **yakuman extras**, a count of yakuman hands per condition, drawn on top of the target. The base of a drill never takes a yakuman hand; only its extras do, from the yakuman hands that meet their conditions whatever the pool says. A kazoe yakuman is no yakuman, so the base can hold one.
 
-The catalogue holds every drill in the drill table, each aiming for 1,000 hands:
+Export leaves out the second winner of a double ron and double yakuman before any drill is drawn. The drills are meant for the trainer with kiriage mangan off.
 
-| Drill | Pool | Mixed in |
+The catalogue holds every drill in the drill table, in this order:
+
+| Drill | Pool | Base and extras |
 |---|---|---|
-| `everything` | Any hand, at real-game frequency | |
-| `fu-rounding-edge` | `knife-edge-fu` | |
-| `tricky-waits` | `regrouped-sets`, `triplet-or-sequence`, `hidden-wait-fu` or `pinfu-beats-wait-fu` | A fifth `pinfu-beats-wait-fu`, a fifth `regrouped-sets` or `triplet-or-sequence`, three fifths `hidden-wait-fu` |
-| `high-fu` | `high-fu` | |
-| `open-hand-fu` | Open hands with 1–4 han | Half raw fu 20 |
-| `mangan-or-not` | Hands with 3–4 han | Half reach mangan by fu |
-| `open-hand-han` | Hands with sanshoku, ittsu, chanta, junchan, honitsu or chinitsu | Half open, half closed |
-| `big-hands` | Haneman and above | A fifth sanbaiman, kazoe yakuman or yakuman |
-| `tsumo-payments` | Tsumo hands | |
-| `ron-payments` | Ron hands | |
+| `everything` | Any non-yakuman hand, at real-game frequency | 1,000, with floors for 9 han, 10 han, sanbaiman, kazoe yakuman and 60, 70 and 80 fu or more at 1–4 han. Extras: suuankou, kokushi musou, daisangen, 1 each |
+| `balanced` | Any non-yakuman hand | 1,000: 750 with 1–4 han, 28 for each han and fu cell from 20 to 70 fu and 22 for 80 fu or more; 250 with 5 han or more, 28 for each han from 5 to 12 and 26 kazoe yakuman. Extras: 1 of each of the 11 single yakuman |
+| `fu-rounding-edge` | `knife-edge-fu` | 1,000 by raw fu: 30, 32, 40 or 42, 50 or more, closed and open, ron and tsumo |
+| `tricky-waits` | `regrouped-sets`, `triplet-or-sequence`, `hidden-wait-fu` or `pinfu-beats-wait-fu` | 1,000: 550 `hidden-wait-fu`, 200 `pinfu-beats-wait-fu`, 150 `triplet-or-sequence`, 100 `regrouped-sets` |
+| `high-fu` | Hands with 1–3 han and 40 fu or more | 1,000: 100 of 40 fu with a kan, 300 of 50 fu, 300 of 60, 250 of 70, 50 of 80 or more |
+| `open-hand-fu` | Open hands with 1–4 han | 1,000: 200 raw fu 20, 250 raw fu 22 to 30, 350 of 40 fu, 100 of 50 fu or more, 100 any |
+| `mangan-or-not` | Hands with 3–4 han | 1,000 by han, fu, open or closed, tsumo and kan, about half of them mangan |
+| `open-hand-han` | Hands with sanshoku, ittsu, chanta, junchan, honitsu or chinitsu whose points change when open or closed | 1,000, each yaku open and closed |
+| `big-hands` | Haneman and above | 850 by han from 6 to 12 and 45 kazoe yakuman. Extras: 150 yakuman across the 11 kinds |
+| `tsumo-payments` | Tsumo hands | 1,000 over the payments of the table, 40% dealer in every part. Extras: 20 yakuman tsumo |
+| `ron-payments` | Ron hands | 1,000 over the payments of the table, 40% dealer in every part. Extras: 20 yakuman rons |
 
-Every part of a drill draws at random from the hands of all years of logs at once. A drill is never shrunk to fit. When the hand store still leaves one part of a drill short, such as its quota of sanbaiman and above, the drill's other parts make up the difference. A drill falls short of its target only when its whole pool does. Export lists each drill with a part that ran out after the summary line, with how many hands the drill has and how many each short part found. For example, on a small hand store:
+Every part of a drill draws at random from the hands of all years of logs at once. A drill is never shrunk to fit. When the hand store still leaves one part of a drill's base short, such as its kazoe yakuman, the drill's other parts make up the difference. A drill falls short of its target only when its whole pool does. A yakuman extra that falls short is not made up from the base. The manifest's count for a drill is its base and its extras together. Export lists each drill with a part that ran out after the summary line, with how many hands the drill has and how many each short part found. For example, on a small hand store:
 
 ```
 Short of hands in the hand store:
-  big-hands: 1000 of 1000 hands, made up from its other parts (limitTier = sanbaiman/kazoe-yakuman/yakuman: 160 of 200)
+  big-hands: 850 of 850 hands, made up from its other parts (limitTier = kazoe-yakuman: 20 of 45)
   high-fu: 960 of 1000 hands, 40 short
+  everything: 1000 of 1000 hands, yakuman extras not made up (yaku = daisangen (extra): 0 of 1)
 ```
 
-The rare parts need the logs of many games: sanbaiman and above are about 1 in 1,200 hands. A year of Phoenix games, about 200,000 of them, should leave no part of a drill short.
+The rare parts need the logs of many games: kazoe yakuman and the rarer yakuman are about 1 in 25,000 hands, so a hand store of a year of Phoenix games, about 200,000 of them, may leave some parts of a drill short.
 
 ### Where data lives
 

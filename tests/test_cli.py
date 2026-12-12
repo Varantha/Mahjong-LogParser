@@ -84,18 +84,24 @@ def test_export_says_which_drills_fall_short_by_how_much_and_which_part_of_a_dri
         key = "made-up"
         target = 1
         quotas = [{ share = 1.0, where = { open = true } }]
+
+        [[drill]]
+        key = "no-yakuman"
+        target = 1
+        yakuman = [{ count = 2, where = { yaku = "daisangen" } }]
     """)
     main(["add-logs", "--log-store", str(logs), str(tmp_path / f"{LOG_ID}.xml")])
     main(["ingest", "--log-store", str(logs), "--hand-store", str(hands), "--reports", str(tmp_path / "reports")])
 
     main(["export", "--hand-store", str(hands), "--bundle", str(tmp_path / "out"), "--catalogue", str(catalogue)])
 
-    assert capsys.readouterr().out.splitlines()[-5:] == [
-        f"Wrote 1 hands in 1 chunks to {tmp_path / 'out'} (everything 1, payments 0, open-pinfu 1, made-up 1)",
+    assert capsys.readouterr().out.splitlines()[-6:] == [
+        f"Wrote 1 hands in 1 chunks to {tmp_path / 'out'} (everything 1, payments 0, open-pinfu 1, made-up 1, no-yakuman 1)",
         "Short of hands in the hand store:",
         "  payments: 0 of 3 hands, 3 short",
         "  open-pinfu: 1 of 4 hands, 3 short (open = True: 0 of 2; pool: 1 of 2)",
         "  made-up: 1 of 1 hands, made up from its other parts (open = True: 0 of 1)",
+        "  no-yakuman: 1 of 1 hands, yakuman extras not made up (yaku = daisangen (extra): 0 of 2)",
     ]
 
 
