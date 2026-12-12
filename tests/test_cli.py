@@ -92,7 +92,7 @@ def test_export_says_which_drills_fall_short_by_how_much_and_which_part_of_a_dri
 
     assert capsys.readouterr().out.splitlines()[-5:] == [
         f"Wrote 1 hands in 1 chunks to {tmp_path / 'out'} (everything 1, payments 0, open-pinfu 1, made-up 1)",
-        "Short of hands, even drawing on every year of logs in the hand store:",
+        "Short of hands in the hand store:",
         "  payments: 0 of 3 hands, 3 short",
         "  open-pinfu: 1 of 4 hands, 3 short (open = True: 0 of 2; pool: 1 of 2)",
         "  made-up: 1 of 1 hands, made up from its other parts (open = True: 0 of 1)",

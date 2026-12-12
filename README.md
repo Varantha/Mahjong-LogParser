@@ -151,10 +151,10 @@ The catalogue holds every drill in the drill table, each aiming for 1,000 hands:
 | `tsumo-payments` | Tsumo hands | |
 | `ron-payments` | Ron hands | |
 
-A drill draws on the newest year of logs first and reaches back a year at a time only while it is short. A drill is never shrunk to fit. When every year in the hand store together still leaves one part of a drill short, such as its quota of sanbaiman and above, the drill's other parts make up the difference, newest year first. A drill falls short of its target only when its whole pool does. Export lists each drill with a part that ran out after the summary line, with how many hands the drill has and how many each short part found. For example, on a small hand store:
+Every part of a drill draws at random from the hands of all years of logs at once. A drill is never shrunk to fit. When the hand store still leaves one part of a drill short, such as its quota of sanbaiman and above, the drill's other parts make up the difference. A drill falls short of its target only when its whole pool does. Export lists each drill with a part that ran out after the summary line, with how many hands the drill has and how many each short part found. For example, on a small hand store:
 
 ```
-Short of hands, even drawing on every year of logs in the hand store:
+Short of hands in the hand store:
   big-hands: 1000 of 1000 hands, made up from its other parts (limitTier = sanbaiman/kazoe-yakuman/yakuman: 160 of 200)
   high-fu: 960 of 1000 hands, 40 short
 ```

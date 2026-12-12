@@ -2,15 +2,14 @@
 
 The drill catalogue (drills.toml) is configuration, so drills can be added or retuned
 without code changes (see docs/adr/0001). A drill names its pool: the hands it may take,
-described by their plain values and tags. It may keep quotas for rarer pool hands. Each part of a drill draws on the newest year of logs
-first and reaches back only while it is short. A drill is never shrunk to fit: a part that
-every year together leaves short is made up from the drill's other parts, so the drill falls
-short only when its whole pool does.
+described by their plain values and tags. It may keep quotas for rarer pool hands. Each part
+of a drill draws at random from the hands of every year of logs at once. A drill is never
+shrunk to fit: a part that the whole hand store leaves short is made up from the drill's other
+parts, so the drill falls short only when its whole pool does.
 """
 
 import random
 import tomllib
-from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -102,8 +101,8 @@ class Drill:
 
 @dataclass(frozen=True)
 class Shortfall:
-    """A part of a drill that every year of logs together could not fill. The drill's other parts made up
-    what they could of the difference."""
+    """A part of a drill that the whole hand store could not fill. The drill's other parts made up what
+    they could of the difference."""
 
     part: str
     wanted: int
@@ -112,9 +111,9 @@ class Shortfall:
 
 @dataclass(frozen=True)
 class DrawnDrill:
-    """A drill's hands. A drill is never shrunk to fit the hand store: when every year of logs together
-    still holds too few hands for a part of it, it keeps its target and its other parts make up the
-    difference, newest year first. Only when its whole pool is too small does it fall short, by that much."""
+    """A drill's hands. A drill is never shrunk to fit the hand store: when the hand store holds too few hands
+    for a part of it, it keeps its target and its other parts make up the difference. Only when its whole pool
+    is too small does it fall short, by that much."""
 
     key: str
     target: int
@@ -198,25 +197,5 @@ def _take(wanted: int, takes: Callable[[dict], bool], hands: list[tuple[str, dic
     if wanted <= 0:
         return []
     taken_already = set(taken_already)
-    return _newest_first([hand_id for hand_id, values in hands if hand_id not in taken_already and takes(values)],
-                         wanted, rng)
-
-
-def _newest_first(hand_ids: list[str], wanted: int, rng: random.Random) -> list[str]:
-    """Draws `wanted` hands on the newest year of logs. While that is not enough, it takes every hand of
-    that year and draws the rest on the year before, so a drill reaches back only as far as it needs."""
-    by_year = defaultdict(list)
-    for hand_id in sorted(hand_ids):
-        by_year[_year(hand_id)].append(hand_id)
-    drawn = []
-    for year in sorted(by_year, reverse=True):
-        needed = wanted - len(drawn)
-        if needed <= 0:
-            break
-        drawn += by_year[year] if len(by_year[year]) <= needed else rng.sample(by_year[year], needed)
-    return sorted(drawn)
-
-
-def _year(hand_id: str) -> str:
-    """The year the hand's game was played: a hand ID starts with its log ID, which starts YYYYMMDDHH."""
-    return hand_id[:4]
+    candidates = sorted(hand_id for hand_id, values in hands if hand_id not in taken_already and takes(values))
+    return sorted(candidates if len(candidates) <= wanted else rng.sample(candidates, wanted))

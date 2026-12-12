@@ -53,8 +53,8 @@ class ExportSummary:
 
     @property
     def drills_with_a_short_part(self) -> list[DrawnDrill]:
-        """The drills with a part that every year of logs in the hand store together could not fill. Such a
-        drill is made up from its other parts, and is short only when the whole pool is."""
+        """The drills with a part that the hand store could not fill. Such a drill is made up from its other
+        parts, and is short only when the whole pool is."""
         return [drill for drill in self.drills if drill.shortfalls]
 
 

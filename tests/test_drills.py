@@ -106,36 +106,22 @@ def test_a_drill_with_no_pool_draws_its_target_of_hands_at_random_from_every_han
     assert (first.hand_ids == same_seed.hand_ids, first.hand_ids == other_seed.hand_ids) == (True, False)
 
 
-def test_a_drill_draws_only_on_the_newest_year_of_logs_when_that_year_holds_enough_hands(tmp_path):
+def test_a_drill_draws_from_the_logs_of_every_year_at_once_not_the_newest_first(tmp_path):
     drills = catalogue(tmp_path, """
         [[drill]]
         key = "everything"
-        target = 2
+        target = 400
     """)
-    newest = [hand(number, year=2024) for number in range(3)]
-    older = [hand(number, year=2023) for number in range(3)]
+    in_2024 = [hand(number, year=2024) for number in range(500)]
+    in_2023 = [hand(number, year=2023) for number in range(500)]
 
-    [everything] = draw_drills(drills, older + newest)
+    [everything] = draw_drills(drills, in_2023 + in_2024)
 
-    assert len(everything.hand_ids) == 2 and drawn_ids(everything) <= ids(newest)
-
-
-def test_a_drill_short_of_hands_draws_on_older_years_one_at_a_time_until_it_has_enough(tmp_path):
-    drills = catalogue(tmp_path, """
-        [[drill]]
-        key = "everything"
-        target = 4
-    """)
-    in_2024, in_2023 = [hand(number, year=2024) for number in range(2)], [hand(0, year=2023)]
-    in_2022, in_2021 = [hand(number, year=2022) for number in range(3)], [hand(number, year=2021) for number in range(3)]
-
-    [everything] = draw_drills(drills, in_2021 + in_2022 + in_2023 + in_2024)
-
-    from_2022 = drawn_ids(everything) - ids(in_2024 + in_2023)
-    assert (len(everything.hand_ids), len(from_2022)) == (4, 1) and from_2022 <= ids(in_2022)
+    drawn = drawn_ids(everything)
+    assert (len(drawn), len(drawn & ids(in_2024)) > 100, len(drawn & ids(in_2023)) > 100) == (400, True, True)
 
 
-def test_a_drill_the_whole_hand_store_cannot_fill_takes_every_pool_hand_and_says_how_short_it_falls(tmp_path):
+def test_a_drill_the_hand_store_cannot_fill_takes_every_pool_hand_and_says_how_short_it_falls(tmp_path):
     drills = catalogue(tmp_path, """
         [[drill]]
         key = "payments"
@@ -182,15 +168,23 @@ def test_a_quota_gives_its_share_of_a_drill_to_pool_hands_that_are_rarer_in_real
     assert drawn_ids(big_hands) <= ids(haneman + sanbaiman)
 
 
-def test_a_short_quota_reaches_back_through_the_years_while_the_rest_of_the_drill_stays_in_the_newest(tmp_path):
-    haneman_2024 = [hand(number, year=2024, han=6, limitTier="haneman") for number in range(10)]
-    sanbaiman_2023 = [hand(number, year=2023, han=11, limitTier="sanbaiman") for number in range(10, 12)]
-    haneman_2022 = [hand(number, year=2022, han=6, limitTier="haneman") for number in range(12, 20)]
+def test_a_quota_draws_from_the_logs_of_every_year_at_once(tmp_path):
+    sanbaiman_2024 = [hand(number, year=2024, han=11, limitTier="sanbaiman") for number in range(100)]
+    sanbaiman_2023 = [hand(number, year=2023, han=11, limitTier="sanbaiman") for number in range(100)]
+    haneman = [hand(number, han=6, limitTier="haneman") for number in range(200, 300)]
+    drills = catalogue(tmp_path, """
+        [[drill]]
+        key = "big-hands"
+        target = 100
+        pool = { limitTier = ["haneman", "sanbaiman"] }
+        quotas = [{ share = 0.8, where = { limitTier = "sanbaiman" } }]
+    """)
 
-    [big_hands] = draw_drills(catalogue(tmp_path, BIG_HANDS), haneman_2024 + sanbaiman_2023 + haneman_2022)
+    [big_hands] = draw_drills(drills, sanbaiman_2024 + sanbaiman_2023 + haneman)
 
-    assert (len(drawn_ids(big_hands) & ids(haneman_2024)), drawn_ids(big_hands) & ids(haneman_2022)) == (2, set())
-    assert drawn_ids(big_hands) >= ids(sanbaiman_2023)
+    drawn = drawn_ids(big_hands)
+    assert (len(drawn & ids(sanbaiman_2024)) > 10, len(drawn & ids(sanbaiman_2023)) > 10) == (True, True)
+    assert len(drawn & ids(sanbaiman_2024 + sanbaiman_2023)) >= 80
 
 
 def test_a_quota_the_hand_store_cannot_fill_is_made_up_from_the_rest_of_the_pool(tmp_path):

@@ -171,7 +171,7 @@ def _export(args) -> None:
     drills = ", ".join(f"{key} {count}" for key, count in manifest["counts"]["drills"].items())
     print(f"Wrote {manifest['counts']['hands']} hands in {len(manifest['chunks'])} chunks to {args.bundle} ({drills})")
     if summary.drills_with_a_short_part:
-        print("Short of hands, even drawing on every year of logs in the hand store:")
+        print("Short of hands in the hand store:")
     for drill in summary.drills_with_a_short_part:
         # A short drill drawn in one part is short by that part alone; otherwise name the parts that ran out.
         parts = "; ".join(f"{short.part}: {short.found} of {short.wanted}"
