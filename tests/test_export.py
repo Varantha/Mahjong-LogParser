@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from logparser.drills import Conditions, Drill
+from logparser.drills import Conditions, Drill, Quota, YakumanExtra
 from logparser.export import HandStoreOutOfDate, export_bundle
 from logparser.hand_store import HandStore
 from logparser.ingest import ingest
@@ -58,7 +58,7 @@ def test_every_bundle_file_validates_against_the_schema_at_version_2_1_0(hand_st
     files = bundle_files(tmp_path / "bundle")
     for name, data in files.items():
         Draft202012Validator(schema).validate(data)
-    assert files["manifest.json"]["schemaVersion"] == "2.1.0"
+    assert files["manifest.json"]["schemaVersion"] == "2.2.0"
 
 
 def test_the_manifest_lists_each_drill_with_the_ids_of_its_hands_and_its_chunks_and_counts_them(hand_store, tmp_path):
@@ -228,8 +228,10 @@ def test_each_hand_in_the_bundle_carries_its_tags(tagged_hand_store, tmp_path):
 def test_the_manifest_counts_the_hands_with_each_tag(tagged_hand_store, tmp_path):
     manifest = export_bundle(tagged_hand_store, tmp_path / "bundle", EVERYTHING, built_at=BUILT_AT).manifest
 
-    assert manifest["counts"]["tags"] == {"kuisagari": 1, "wraparound-dora": 1, "ambiguous-wait": 0, "open-pinfu-shape": 0,
-                                           "fu-mangan": 0, "high-fu": 0, "knife-edge-fu": 0}
+    assert manifest["counts"]["tags"] == {"kuisagari": 1, "wraparound-dora": 1, "ambiguous-wait": 0,
+                                           "hidden-wait-fu": 0, "triplet-or-sequence": 0, "regrouped-sets": 0,
+                                           "pinfu-beats-wait-fu": 0, "open-pinfu-shape": 0, "fu-mangan": 0,
+                                           "high-fu": 0, "knife-edge-fu": 0}
 
 
 def test_the_manifest_counts_a_tag_no_bundle_hand_has_as_0(hand_store, tmp_path):
@@ -253,7 +255,9 @@ def test_the_manifest_counts_the_hands_at_each_limit_tier_listing_every_tier(tmp
     ))
     with HandStore(tmp_path / "hand-store.sqlite") as hands:
         ingest(logs, hands)
-        manifest = export_bundle(hands, tmp_path / "bundle", EVERYTHING, built_at=BUILT_AT).manifest
+        # A drill's base takes no yakuman, so it has one as an extra.
+        everything = [Drill(key="everything", target=500, yakuman=(YakumanExtra(count=1, where=Conditions()),))]
+        manifest = export_bundle(hands, tmp_path / "bundle", everything, built_at=BUILT_AT).manifest
 
     assert manifest["counts"]["limitTiers"] == {
         "none": 1, "mangan": 1, "haneman": 0, "baiman": 0, "sanbaiman": 0, "kazoe-yakuman": 0, "yakuman": 1}
@@ -269,6 +273,27 @@ def test_a_verified_hand_won_in_a_situation_the_trainer_leaves_out_never_reaches
         manifest = export_bundle(hands, tmp_path / "bundle", EVERYTHING, built_at=BUILT_AT).manifest
 
     assert (verified, manifest["counts"]["hands"], manifest["drills"]) == (1, 0, [{"key": "everything", "handIds": [], "chunks": []}])
+
+
+def test_the_second_winner_of_a_double_ron_and_a_double_yakuman_never_reach_the_bundle(tmp_path):
+    logs = LogStore(tmp_path / "log-store")
+    logs.add(LOG_ID, game(
+        init(round_number=0), closed_win(who=1),
+        init(round_number=1), closed_win(who=2),
+        init(round_number=2), closed_win(who=3),
+        init(round_number=3), closed_win(who=0, from_who=3),
+    ))
+    with HandStore(tmp_path / "hand-store.sqlite") as hands:
+        ingest(logs, hands)
+        records = hands.log_hands(LOG_ID)
+        records[1]["situation"]["secondWinner"] = True
+        records[2]["answerKey"].update(han=26, limitTier="yakuman")  # as a double yakuman, such as daisangen with tsuuiisou
+        records[3]["answerKey"].update(han=13, limitTier="yakuman")  # a single yakuman stays
+        hands.replace_log(LOG_ID, records)
+
+        manifest = export_bundle(hands, tmp_path / "bundle", EVERYTHING, built_at=BUILT_AT).manifest
+
+    assert manifest["drills"][0]["handIds"] == [f"{LOG_ID}/0/0", f"{LOG_ID}/3/0"]
 
 
 def test_a_hand_won_with_ippatsu_reaches_the_bundle_and_its_situation_says_so(tmp_path):
@@ -355,8 +380,8 @@ def test_the_schema_takes_a_drill_without_its_chunks_as_bundles_before_2_1_0_had
 def test_export_says_which_drills_the_hand_store_leaves_short_and_by_how_much(payments_hand_store, tmp_path):
     drills = [Drill(key="everything", target=2), Drill(key="payments", target=500, pool=Conditions({"tsumo": True}))]
 
-    # No hand has 5 honba, so the trap part of this drill is made up from the rest of its pool.
-    made_up = Drill(key="made-up", target=1, trap=Conditions({"honba": 5}), lookalikes=0.0)
+    # No hand has 5 honba, so the quota of this drill is made up from the rest of its pool.
+    made_up = Drill(key="made-up", target=1, quotas=(Quota(share=1.0, where=Conditions({"honba": 5})),))
 
     export = export_bundle(payments_hand_store, tmp_path / "bundle", [*drills, made_up], built_at=BUILT_AT)
 

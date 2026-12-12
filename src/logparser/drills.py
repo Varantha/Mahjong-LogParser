@@ -2,30 +2,40 @@
 
 The drill catalogue (drills.toml) is configuration, so drills can be added or retuned
 without code changes (see docs/adr/0001). A drill names its pool: the hands it may take,
-described by their plain values and tags. It may mix lookalikes in with its trap hands, or
-keep quotas for rarer pool hands. Each part of a drill draws on the newest year of logs
-first and reaches back only while it is short. A drill is never shrunk to fit: a part that
-every year together leaves short is made up from the drill's other parts, so the drill falls
-short only when its whole pool does.
+described by their plain values and tags. It may keep quotas for rarer pool hands, split every
+part by a share of hands that meet a condition, and add yakuman extras. Yakuman hands are the
+engine's own business: the base of a drill, its quotas and the rest of its pool, never takes
+one, and only its yakuman extras do. Each part of a drill draws at random from the hands of
+every year of logs at once. A drill is never shrunk to fit: a part of its base that the whole
+hand store leaves short is made up from the drill's other parts, so the drill falls short only
+when its whole pool does.
 """
 
 import random
 import tomllib
-from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from fractions import Fraction
+from functools import cache
+from operator import itemgetter
 from pathlib import Path
 
 from logparser.plain_values import PLAIN_VALUE_NAMES
-from logparser.tags import TAGS, TAGS_GIVING_THE_ANSWER_AWAY
+from logparser.recalculation import points
+from logparser.tags import TAGS, YAKU_LOSING_A_HAN_WHEN_OPEN
 
 CATALOGUE_PATH = Path(__file__).with_name("drills.toml")
 TAGS_CONDITION = "tags"  # the name of a condition on a hand's tags
-CONDITION_NAMES = frozenset({*PLAIN_VALUE_NAMES, TAGS_CONDITION})
-# The share of a drill with a trap given to lookalikes, unless the catalogue says otherwise.
-DEFAULT_LOOKALIKE_SHARE = 0.5
-DRILL_FIELDS = frozenset({"key", "target", "pool", "trap", "lookalikes", "quotas"})
-QUOTA_FIELDS = frozenset({"share", "where"})
+# A condition on a fact the engine works out of a hand for selection only. It is no tag, so it is not in the
+# bundle: the hand holds a yaku worth 1 han less when open, and being open or closed instead would change
+# the hand's points.
+KUISAGARI_CHANGES_POINTS = "kuisagariChangesPoints"
+CONDITION_NAMES = frozenset({*PLAIN_VALUE_NAMES, TAGS_CONDITION, KUISAGARI_CHANGES_POINTS})
+YAKUMAN_TIER = "yakuman"  # the limit tier of a hand with a yakuman; a kazoe yakuman has a tier of its own
+DRILL_FIELDS = frozenset({"key", "target", "pool", "quotas", "split", "yakuman"})
+QUOTA_FIELDS = frozenset({"share", "count", "where"})
+SPLIT_FIELDS = frozenset({"share", "where"})
+YAKUMAN_FIELDS = frozenset({"count", "where"})
 
 
 class CatalogueError(ValueError):
@@ -48,12 +58,33 @@ class Conditions:
         return all(_holds(values[name], wanted) for name, wanted in self.wanted.items())
 
     def __str__(self) -> str:
-        return ", ".join(f"{name} = {'/'.join(map(str, _listed(wanted)))}" for name, wanted in self.wanted.items())
+        return ", ".join(f"{name} = {'/'.join(map(str, _listed(wanted)))}"
+                         for name, wanted in self.wanted.items()) or "any hand"
 
 
 def _condition_values(hand: dict) -> dict:
-    """What conditions read of a hand record: each plain value, and its tags, by name."""
-    return {**hand["plainValues"], TAGS_CONDITION: hand["tags"]}
+    """What conditions read of a hand record: each plain value, its tags, and the facts worked out of it for
+    selection only, by name."""
+    plain = hand["plainValues"]
+    # The values that hold several are tuples, so hands that read alike can be grouped by what they read.
+    return {**plain, "yaku": tuple(plain["yaku"]), "callTypes": tuple(plain["callTypes"]),
+            TAGS_CONDITION: tuple(hand["tags"]), KUISAGARI_CHANGES_POINTS: _kuisagari_changes_points(plain)}
+
+
+def _kuisagari_changes_points(plain: dict) -> bool:
+    """The hand holds `lost` yaku worth 1 han less when open, and scored the other way, open if it is closed
+    or closed if it is open, with that many han more or fewer, it would be worth other points."""
+    lost = len(YAKU_LOSING_A_HAN_WHEN_OPEN.intersection(plain["yaku"]))
+    if not lost:
+        return False
+    other_han = max(plain["han"] + lost if plain["open"] else plain["han"] - lost, 1)
+    return _points(other_han, plain["fu"], plain["dealer"], plain["tsumo"]) != _points(
+        plain["han"], plain["fu"], plain["dealer"], plain["tsumo"])
+
+
+@cache
+def _points(han: int, fu: int, dealer: bool, tsumo: bool) -> int:
+    return points(han=han, fu=fu, dealer=dealer, tsumo=tsumo)
 
 
 def _listed(wanted) -> list:
@@ -62,7 +93,7 @@ def _listed(wanted) -> list:
 
 def _holds(value, wanted) -> bool:
     wanted = _listed(wanted)
-    if isinstance(value, list):
+    if isinstance(value, tuple):
         return any(held in wanted for held in value)
     return value in wanted
 
@@ -78,67 +109,129 @@ class Part:
 
 @dataclass(frozen=True)
 class Quota:
-    """A share of a drill kept for the pool hands that also meet `where`, so they appear more often
-    than in real games."""
+    """Hands of a drill kept for the pool hands that also meet `where`, so they appear more often than in real
+    games: a share of the drill's target, or a count of hands."""
+
+    where: Conditions
+    share: float | None = None
+    count: int | None = None
+
+    def hands(self, target: int) -> int:
+        return self.count if self.count is not None else _hands(self.share, target)
+
+
+@dataclass(frozen=True)
+class Split:
+    """A share of every part of a drill kept for the hands that also meet `where`, so a drill can hold
+    the same share of, say, dealer hands in every cell without writing each cell twice."""
 
     share: float
     where: Conditions
 
 
 @dataclass(frozen=True)
-class Drill:
-    """A drill in the catalogue.
+class YakumanExtra:
+    """Yakuman hands that meet `where`, drawn on top of the drill's target. `count` is hands, not a share."""
 
-    With a trap, `lookalikes` is the share of the drill given to pool hands without the trap, so the
-    drill doesn't give the answer away; the rest of the drill has the trap. Without one, each quota
-    takes its share first and the rest of the drill is drawn from the whole pool.
-    """
+    count: int
+    where: Conditions
+
+
+@dataclass(frozen=True)
+class Drill:
+    """A drill in the catalogue. Each quota takes its hands first and the rest of the drill is drawn from
+    the whole pool. The target is the drill's base, and no part of the base takes a hand with a yakuman
+    (a kazoe yakuman is no yakuman). The yakuman extras are drawn on top, from the yakuman hands that meet
+    their conditions, whatever the pool says.
+
+    With a split, every part of the drill, each quota, the rest and each yakuman extra, becomes two: the
+    split's share of its hands go to hands that also meet the split's conditions, and the others to hands
+    that do not."""
 
     key: str
     target: int
     pool: Conditions = Conditions()
-    trap: Conditions | None = None
-    lookalikes: float = DEFAULT_LOOKALIKE_SHARE
     quotas: tuple[Quota, ...] = ()
+    split: Split | None = None
+    yakuman: tuple[YakumanExtra, ...] = ()
+
+    def condition_names(self) -> list[str]:
+        """The names of the conditions the drill reads of a hand, besides the limit tier every drill reads."""
+        wheres = [self.pool, *(quota.where for quota in self.quotas), *(extra.where for extra in self.yakuman)]
+        if self.split is not None:
+            wheres.append(self.split.where)
+        return sorted({"limitTier", *(name for where in wheres for name in where.wanted)})
+
+    def takes_base(self, hand: dict) -> bool:
+        """Whether a hand, given as its condition values, may be in the base of the drill."""
+        return hand["limitTier"] != YAKUMAN_TIER and self.pool.met_by(hand)
 
     def parts(self) -> list[Part]:
-        pool, trap = self.pool, self.trap
-        if trap is None:
-            quotas = [Part(str(quota.where), round(self.target * quota.share),
-                           lambda hand, where=quota.where: pool.met_by(hand) and where.met_by(hand))
-                      for quota in self.quotas]
-            return [*quotas, Part("pool", self.target - sum(quota.wanted for quota in quotas), pool.met_by)]
-        lookalikes = round(self.target * self.lookalikes)
-        return [
-            Part("trap hands", self.target - lookalikes, lambda hand: pool.met_by(hand) and trap.met_by(hand)),
-            Part("lookalikes", lookalikes, lambda hand: pool.met_by(hand) and not trap.met_by(hand)),
-        ]
+        """The parts of the base: each quota, then the rest of the target."""
+        quotas = [Part(str(quota.where), quota.hands(self.target),
+                       lambda hand, where=quota.where: self.takes_base(hand) and where.met_by(hand))
+                  for quota in self.quotas]
+        rest = Part("pool", self.target - sum(quota.wanted for quota in quotas), self.takes_base)
+        return self._divided([*quotas, rest])
+
+    def yakuman_parts(self) -> list[Part]:
+        return self._divided([
+            Part(str(extra.where), extra.count,
+                 lambda hand, where=extra.where: hand["limitTier"] == YAKUMAN_TIER and where.met_by(hand))
+            for extra in self.yakuman])
+
+    def _divided(self, parts: list[Part]) -> list[Part]:
+        if self.split is None:
+            return parts
+        where = self.split.where
+        divided = []
+        for part in parts:
+            meeting = _hands(self.split.share, part.wanted)
+            divided += [
+                Part(f"{part.name}, {where}", meeting, lambda hand, part=part: part.takes(hand) and where.met_by(hand)),
+                Part(f"{part.name}, not {where}", part.wanted - meeting,
+                     lambda hand, part=part: part.takes(hand) and not where.met_by(hand)),
+            ]
+        return divided
+
+
+def _hands(share: float, of: int) -> int:
+    """How many of `of` hands a share is, to the nearest hand. A share is read as the decimal the catalogue
+    writes, so 0.145 of 1,000 is 145 whatever the float 0.145 holds."""
+    return round(Fraction(str(share)) * of)
 
 
 @dataclass(frozen=True)
 class Shortfall:
-    """A part of a drill that every year of logs together could not fill. The drill's other parts made up
-    what they could of the difference."""
+    """A part of a drill that the whole hand store could not fill. The drill's other parts made up what
+    they could of the difference."""
 
     part: str
     wanted: int
     found: int
+    extra: bool = False  # a yakuman extra, which the rest of the drill never makes up
 
 
 @dataclass(frozen=True)
 class DrawnDrill:
-    """A drill's hands. A drill is never shrunk to fit the hand store: when every year of logs together
-    still holds too few hands for a part of it, it keeps its target and its other parts make up the
-    difference, newest year first. Only when its whole pool is too small does it fall short, by that much."""
+    """A drill's hands: its base, then its yakuman extras. A drill is never shrunk to fit the hand store: when
+    the hand store holds too few hands for a part of its base, it keeps its target and its other parts make up
+    the difference. Only when its whole pool is too small does it fall short, by that much. A yakuman extra
+    that falls short is not made up from the base."""
 
     key: str
     target: int
-    hand_ids: list[str]
+    base_ids: list[str]
+    yakuman_ids: list[str] = field(default_factory=list)
     shortfalls: list[Shortfall] = field(default_factory=list)
 
     @property
+    def hand_ids(self) -> list[str]:
+        return self.base_ids + self.yakuman_ids
+
+    @property
     def short_by(self) -> int:
-        return self.target - len(self.hand_ids)
+        return self.target - len(self.base_ids)
 
 
 def load_catalogue(path: Path = CATALOGUE_PATH) -> list[Drill]:
@@ -158,94 +251,107 @@ def _drill(entry: dict) -> Drill:
     def refuse(problem: str) -> CatalogueError:
         return CatalogueError(f"drill {key!r}: {problem}")
 
-    def check_conditions(where: dict, *, trap: bool = False) -> None:
-        """Refuses a condition on anything but a plain value or tags, and a tag that gives the answer away
-        anywhere but in the trap of a drill that mixes in lookalikes."""
+    def check_conditions(where: dict, *, yakuman_where: bool = False) -> None:
+        """Refuses a condition on anything but a plain value or tags, and a tag that does not exist."""
         for name in where:
             if name not in CONDITION_NAMES:
                 raise refuse(f"{name} is neither a plain value nor tags")
+        if YAKUMAN_TIER in _listed(where.get("limitTier", [])) and not yakuman_where:
+            raise refuse("a drill takes yakuman hands only as its yakuman extras")
         tags = _listed(where.get(TAGS_CONDITION, []))
         if unknown_tags := [tag for tag in tags if tag not in TAGS]:
             raise refuse(f"no tag is called {', '.join(unknown_tags)}")
-        if not (trap and lookalikes > 0) and (giveaways := [tag for tag in tags if tag in TAGS_GIVING_THE_ANSWER_AWAY]):
-            raise refuse(f"{giveaways[0]} gives the answer away, so it can only be a trap, with lookalikes")
 
     if unknown := sorted(set(entry) - DRILL_FIELDS):
         raise refuse(f"unknown field {', '.join(unknown)}")
-    if "lookalikes" in entry and "trap" not in entry:
-        raise refuse("lookalikes are only mixed into a drill with a trap")
-    if "trap" in entry and "quotas" in entry:
-        raise refuse("a drill with a trap shares itself with lookalikes, so it cannot have quotas")
-    lookalikes = entry.get("lookalikes", DEFAULT_LOOKALIKE_SHARE)
-    if not 0 <= lookalikes <= 1:
-        raise refuse("lookalikes must be a share of the drill, from 0 to 1")
     quotas = entry.get("quotas", [])
     for quota in quotas:
         if unknown := sorted(set(quota) - QUOTA_FIELDS):
             raise refuse(f"unknown quota field {', '.join(unknown)}")
         check_conditions(quota["where"])
-    if not all(0 <= quota["share"] for quota in quotas) or sum(quota["share"] for quota in quotas) > 1:
-        raise refuse("each of the quotas must have a share from 0 to 1, together no more than the whole drill")
-    pool, trap = entry.get("pool", {}), entry.get("trap")
+    if not all(("share" in quota) != ("count" in quota) for quota in quotas):
+        raise refuse("each of the quotas must have a share or a count of hands, not both")
+    if (not all(0 <= quota.get("share", 0) <= 1 and 0 <= quota.get("count", 0) for quota in quotas)
+            or sum(_quota(quota).hands(entry["target"]) for quota in quotas) > entry["target"]):
+        raise refuse("each of the quotas must have a share from 0 to 1 or a count of hands from 0, "
+                     "together no more than the whole drill")
+    split = entry.get("split")
+    if split is not None:
+        if unknown := sorted(set(split) - SPLIT_FIELDS):
+            raise refuse(f"unknown split field {', '.join(unknown)}")
+        if not 0 <= split["share"] <= 1:
+            raise refuse("the split must have a share from 0 to 1")
+        check_conditions(split["where"])
+    pool = entry.get("pool", {})
     check_conditions(pool)
-    if trap is not None:
-        check_conditions(trap, trap=True)
+    yakuman = entry.get("yakuman", [])
+    for extra in yakuman:
+        if unknown := sorted(set(extra) - YAKUMAN_FIELDS):
+            raise refuse(f"unknown yakuman field {', '.join(unknown)}")
+        if not isinstance(extra["count"], int) or extra["count"] < 0:
+            raise refuse("each yakuman extra must have a count of hands, from 0")
+        check_conditions(extra["where"], yakuman_where=True)
     return Drill(
         key=key,
         target=entry["target"],
         pool=Conditions(pool),
-        trap=None if trap is None else Conditions(trap),
-        lookalikes=lookalikes,
-        quotas=tuple(Quota(quota["share"], Conditions(quota["where"])) for quota in quotas),
+        quotas=tuple(_quota(quota) for quota in quotas),
+        split=None if split is None else Split(split["share"], Conditions(split["where"])),
+        yakuman=tuple(YakumanExtra(extra["count"], Conditions(extra["where"])) for extra in yakuman),
     )
+
+
+def _quota(entry: dict) -> Quota:
+    return Quota(Conditions(entry["where"]), share=entry.get("share"), count=entry.get("count"))
 
 
 def draw_drills(catalogue: list[Drill], hands: Iterable[dict], *, seed: int = 0) -> list[DrawnDrill]:
     """Draws each part of each drill at random from the hands it may take. Each drill has its own random
     draw, seeded by `seed` and its key, so adding a drill to the catalogue never changes another's hands."""
     # Only a hand's ID and what its conditions read matter to a drill, so whole hand records aren't kept.
-    hands = [(hand["id"], _condition_values(hand)) for hand in hands]
-    drawn = []
-    for drill in catalogue:
-        rng = random.Random(f"{seed}/{drill.key}")
-        hand_ids, shortfalls = [], []
-        for part in drill.parts():
-            taken = _take(part.wanted, part.takes, hands, hand_ids, rng)
-            hand_ids += taken
-            if len(taken) < part.wanted:
-                shortfalls.append(Shortfall(part.name, part.wanted, len(taken)))
-        # Together the parts take the whole pool, so the pool hands left are the other parts' hands.
-        hand_ids += _take(drill.target - len(hand_ids), drill.pool.met_by, hands, hand_ids, rng)
-        drawn.append(DrawnDrill(drill.key, drill.target, sorted(hand_ids), shortfalls))
-    return drawn
+    hands = sorted(((hand["id"], _condition_values(hand)) for hand in hands), key=itemgetter(0))
+    return [_draw(drill, hands, seed) for drill in catalogue]
 
 
-def _take(wanted: int, takes: Callable[[dict], bool], hands: list[tuple[str, dict]], taken_already: list[str],
+def _draw(drill: Drill, hands: list[tuple[str, dict]], seed: int) -> DrawnDrill:
+    rng = random.Random(f"{seed}/{drill.key}")
+    groups = _groups(hands, drill.condition_names())
+    base, extras, shortfalls = [], [], []
+    taken = set()
+
+    def draw(wanted: int, takes: Callable[[dict], bool], into: list[str]) -> int:
+        drawn = _take(wanted, takes, groups, taken, rng)
+        into += drawn
+        taken.update(drawn)
+        return len(drawn)
+
+    for part in drill.parts():
+        if (found := draw(part.wanted, part.takes, base)) < part.wanted:
+            shortfalls.append(Shortfall(part.name, part.wanted, found))
+    # Together the parts take the whole pool, so the pool hands left are the other parts' hands.
+    draw(drill.target - len(base), drill.takes_base, base)
+    for part in drill.yakuman_parts():
+        if (found := draw(part.wanted, part.takes, extras)) < part.wanted:
+            shortfalls.append(Shortfall(part.name, part.wanted, found, extra=True))
+    return DrawnDrill(drill.key, drill.target, sorted(base), sorted(extras), shortfalls)
+
+
+def _groups(hands: list[tuple[str, dict]], names: list[str]) -> list[tuple[dict, list[str]]]:
+    """The hands that read alike to a drill, those with the same value of each of the `names` of conditions
+    the drill reads, as (those values, the IDs of the hands in ID order). A part is then asked once of each
+    group, not of each hand."""
+    read = itemgetter(*names) if len(names) > 1 else (lambda values: (values[names[0]],))
+    by_values = {}
+    for hand_id, values in hands:
+        by_values.setdefault(read(values), []).append(hand_id)
+    return [(dict(zip(names, held)), hand_ids) for held, hand_ids in by_values.items()]
+
+
+def _take(wanted: int, takes: Callable[[dict], bool], groups: list[tuple[dict, list[str]]], taken: set[str],
           rng: random.Random) -> list[str]:
-    """Draws up to `wanted` of the hands, (ID, condition values), that `takes` accepts and the drill hasn't
-    taken already."""
+    """Draws up to `wanted` of the hands in `groups` that `takes` accepts and the drill hasn't `taken` already."""
     if wanted <= 0:
         return []
-    taken_already = set(taken_already)
-    return _newest_first([hand_id for hand_id, values in hands if hand_id not in taken_already and takes(values)],
-                         wanted, rng)
-
-
-def _newest_first(hand_ids: list[str], wanted: int, rng: random.Random) -> list[str]:
-    """Draws `wanted` hands on the newest year of logs. While that is not enough, it takes every hand of
-    that year and draws the rest on the year before, so a drill reaches back only as far as it needs."""
-    by_year = defaultdict(list)
-    for hand_id in sorted(hand_ids):
-        by_year[_year(hand_id)].append(hand_id)
-    drawn = []
-    for year in sorted(by_year, reverse=True):
-        needed = wanted - len(drawn)
-        if needed <= 0:
-            break
-        drawn += by_year[year] if len(by_year[year]) <= needed else rng.sample(by_year[year], needed)
-    return sorted(drawn)
-
-
-def _year(hand_id: str) -> str:
-    """The year the hand's game was played: a hand ID starts with its log ID, which starts YYYYMMDDHH."""
-    return hand_id[:4]
+    candidates = [hand_id for values, hand_ids in groups if takes(values) for hand_id in hand_ids
+                  if hand_id not in taken]
+    return candidates if len(candidates) <= wanted else rng.sample(candidates, wanted)

@@ -13,8 +13,10 @@ a drill's first hand before every chunk has arrived.
 
 The trainer leaves out double riichi, haitei, houtei, rinshan, chankan, tenhou
 and chiihou, so a hand won in one of those situations never reaches the bundle,
-and the bundle's situation doesn't have them. Each call reaches the bundle as
-its call string alone.
+and the bundle's situation doesn't have them. It also never serves the second
+winner of a double ron, whose honba and riichi sticks are not its own, or a double
+yakuman, which it does not score. Those hands stay in the hand store and reach no
+drill. Each call reaches the bundle as its call string alone.
 """
 
 import json
@@ -28,8 +30,9 @@ from logparser.build import generator, timestamp
 from logparser.counts import HandCounts
 from logparser.drills import DrawnDrill, Drill, draw_drills
 from logparser.hand_store import HandStore
+from logparser.yaku import YAKUMAN_HAN
 
-SCHEMA_VERSION = "2.1.0"
+SCHEMA_VERSION = "2.2.0"
 SCHEMA_PATH = Path(__file__).parent / "schema" / "trainer-bundle.schema.json"
 DEFAULT_CHUNK_SIZE = 200
 # The parts of a hand-store record the trainer sees. Replay links, quarantine
@@ -50,8 +53,8 @@ class ExportSummary:
 
     @property
     def drills_with_a_short_part(self) -> list[DrawnDrill]:
-        """The drills with a part that every year of logs in the hand store together could not fill. Such a
-        drill is made up from its other parts, and is short only when the whole pool is."""
+        """The drills with a part that the hand store could not fill. Such a drill is made up from its other
+        parts, and is short only when the whole pool is."""
         return [drill for drill in self.drills if drill.shortfalls]
 
 
@@ -98,7 +101,11 @@ def export_bundle(hands: HandStore, folder: Path, catalogue: list[Drill], *,
 
 
 def _left_out(record: dict) -> bool:
-    return any(record["situation"][situation] for situation in LEFT_OUT_SITUATIONS)
+    """Whether the trainer never serves the hand: it was won in a situation the trainer leaves out, it is the
+    second winner of a double ron, or it is a double yakuman (a yakuman of more han than one)."""
+    situation, answer_key = record["situation"], record["answerKey"]
+    double_yakuman = answer_key["limitTier"] == "yakuman" and answer_key["han"] > YAKUMAN_HAN
+    return situation["secondWinner"] or double_yakuman or any(situation[name] for name in LEFT_OUT_SITUATIONS)
 
 
 def _bundle_hand(record: dict) -> dict:

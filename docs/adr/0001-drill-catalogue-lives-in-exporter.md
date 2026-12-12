@@ -1,6 +1,6 @@
 # The drill catalogue lives in the exporter, not the trainer
 
-Drills are the Scoring Trainer's only way of choosing hands, so you might expect them to be defined in the trainer's UI code. They are defined here instead, and the second stage builds each drill's pool of hands by searching the whole hand store. The trainer only ever sees the trainer bundle, which is a small sample. A drill over rare hands (kazoe yakuman, ambiguous waits) needs hands found across millions of wins, and drills built on tags that give the answer away need lookalikes drawn from the same pool. Neither can be done from the bundle alone.
+Drills are the Scoring Trainer's only way of choosing hands, so you might expect them to be defined in the trainer's UI code. They are defined here instead, and the second stage builds each drill's pool of hands by searching the whole hand store. The trainer only ever sees the trainer bundle, which is a small sample. A drill over rare hands (kazoe yakuman, ambiguous waits) needs hands found across millions of wins, which cannot be done from the bundle alone.
 
 ## Considered Options
 

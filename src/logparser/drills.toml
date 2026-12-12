@@ -1,13 +1,17 @@
 # The drill catalogue: the drills the trainer bundle holds (see docs/adr/0001).
 #
-# Export builds each drill by searching the whole hand store, newest year of logs
-# first. A drill short of hands draws on older years. A drill is never shrunk to fit:
-# if every year together is still short of hands for one share of it, its other
-# shares make up the difference, and export says which share ran short.
+# Export builds each drill by searching the whole hand store: every part of a drill draws
+# at random from the hands of all years of logs at once. A drill is never shrunk to fit:
+# if the hand store is short of hands for one part of it, its other parts make up the
+# difference, and export says which part ran short.
+#
+# The trainer never serves the second winner of a double ron or a double yakuman, so export
+# leaves them out before any drill is drawn. The drills are meant for the trainer with
+# kiriage mangan off.
 #
 # Each drill has:
 #   key     stable string key; the trainer translates it into a display name
-#   target  how many hands the drill aims for
+#   target  how many hands the drill aims for: its base. Yakuman extras come on top.
 #   pool    the hands it may take, as conditions on plain values and tags (below).
 #           Without a pool it may take any verified hand, drawn at random, so each
 #           kind of hand turns up at its real-game frequency.
@@ -18,111 +22,348 @@
 # and tags, when it holds any of them. A hand must meet every condition.
 #
 #   pool = { tsumo = true, dealer = true }
-#   pool = { limitTier = ["sanbaiman", "yakuman"] }
+#   pool = { limitTier = ["sanbaiman", "kazoe-yakuman"] }
 #   pool = { tags = "kuisagari" }
 #
-# A drill may also mix its pool in one of two ways:
-#   trap        conditions for the pool hands with the trap. A share of the drill
-#   lookalikes  goes to lookalikes, pool hands without the trap, so the drill doesn't
-#               give the answer away: 0.5 (about half) unless `lookalikes` says
-#               otherwise. A tag that gives the answer away (open-pinfu-shape,
-#               fu-mangan) never gets a drill of its own: it can only be a trap, and
-#               its drill mixes in lookalikes.
-#   quotas      a list of { share = ..., where = { conditions } }: each keeps its share
-#               of the drill for the pool hands that also meet `where`, so they turn up
-#               more often than in real games. The rest is drawn from the whole pool.
-# Each share (the trap hands, the lookalikes, each quota and the rest) draws on older
-# years on its own. A share that every year together leaves short is made up from the
-# other shares' pool hands, newest year first; only a drill whose whole pool is short
-# falls short.
+# One more condition is worked out for the drill alone and is no tag, so it is not in the
+# bundle: kuisagariChangesPoints = true takes the hands that hold a yaku worth 1 han less
+# when open, and that would pay other points if they were open when they are closed, or
+# closed when they are open.
+#
+# A drill may also keep quotas, a list of { count = ..., where = { conditions } }: each
+# keeps that many of the drill's hands for the pool hands that also meet `where`, so they
+# turn up more often than in real games. A quota may give a share of the drill's target in
+# place of a count: { share = 0.1, where = ... }. The rest of the drill, whatever the quotas
+# leave, is drawn from the whole pool. A hand goes to the first quota that takes it, as the
+# quotas are listed, so list a narrow quota before a wide one it lies inside.
+#
+# A drill's target is its base, and no part of the base ever takes a hand with a yakuman:
+# kazoe yakuman (13 han or more and no yakuman) is not one, so it can be in the base. A drill
+# may add yakuman extras on top of its target, a list of { count = ..., where = { conditions } }.
+# Each draws that many hands (count is hands, not a share) from the yakuman hands that meet
+# `where`; the drill's pool does not apply to them.
+#
+#   yakuman = [{ count = 30, where = { yaku = "suuankou" } }, { count = 20, where = { tsumo = true } }]
+#
+# A drill may also hold a share of every one of its parts, each quota, the rest and each
+# yakuman extra, for the hands that meet some conditions, without writing every part twice:
+#
+#   split = { share = 0.4, where = { dealer = true } }
+#
+# splits each part into two: 40% of its hands (to the nearest hand) are dealer hands and the
+# others are not.
+#
+# A part that the hand store leaves short is made up from the other parts of the base, and
+# only a drill whose whole pool is short falls short. A yakuman extra that runs short is
+# reported and not made up from the base.
 
-# Random hands at their real-game frequency. Skill: general scoring.
+# Random non-yakuman hands at their real-game frequency, with a few of the rare ones kept in
+# so that every kind turns up: two hands of 9 han, two of 10, two sanbaiman and a kazoe
+# yakuman, and with 4 han or fewer three hands of 60 fu, two of 70 and one of 80 or more.
+# One suuankou, one kokushi musou and one daisangen come on top.
+# Skill: general scoring.
 [[drill]]
 key = "everything"
 target = 1000
+quotas = [
+  { count = 2, where = { han = 9 } },
+  { count = 2, where = { han = 10 } },
+  { count = 2, where = { limitTier = "sanbaiman" } },
+  { count = 1, where = { limitTier = "kazoe-yakuman" } },
+  { count = 3, where = { han = [1, 2, 3, 4], fu = 60 } },
+  { count = 2, where = { han = [1, 2, 3, 4], fu = 70 } },
+  { count = 1, where = { han = [1, 2, 3, 4], fu = [80, 90, 100, 110] } },
+]
+yakuman = [
+  { count = 1, where = { yaku = "suuankou" } },
+  { count = 1, where = { yaku = "kokushi-musou" } },
+  { count = 1, where = { yaku = "daisangen" } },
+]
 
-# Hands whose points change with raw fu 2 higher or lower. Skill: careful fu counting.
+# Every kind of hand about equally often, not at its real-game frequency. 750 hands have
+# 4 han or fewer: 28 for each of the 26 han and fu cells that exist from 20 to 70 fu, and 22
+# shared by every hand of 80 fu or more, which are rare. 250 hands have 5 han or more: 28 for
+# each han from 5 to 12, and 26 kazoe yakuman, as the hand store holds only 59 of them. Inside
+# each cell the dealer, tsumo and ron hands turn up as they do in real games. One hand of each
+# single yakuman comes on top.
+# Skill: scoring any hand, whatever its han and fu.
+[[drill]]
+key = "balanced"
+target = 1000
+quotas = [
+  { count = 28, where = { han = 1, fu = 30 } },
+  { count = 28, where = { han = 1, fu = 40 } },
+  { count = 28, where = { han = 1, fu = 50 } },
+  { count = 28, where = { han = 1, fu = 60 } },
+  { count = 28, where = { han = 1, fu = 70 } },
+  { count = 28, where = { han = 2, fu = 20 } },
+  { count = 28, where = { han = 2, fu = 25 } },
+  { count = 28, where = { han = 2, fu = 30 } },
+  { count = 28, where = { han = 2, fu = 40 } },
+  { count = 28, where = { han = 2, fu = 50 } },
+  { count = 28, where = { han = 2, fu = 60 } },
+  { count = 28, where = { han = 2, fu = 70 } },
+  { count = 28, where = { han = 3, fu = 20 } },
+  { count = 28, where = { han = 3, fu = 25 } },
+  { count = 28, where = { han = 3, fu = 30 } },
+  { count = 28, where = { han = 3, fu = 40 } },
+  { count = 28, where = { han = 3, fu = 50 } },
+  { count = 28, where = { han = 3, fu = 60 } },
+  { count = 28, where = { han = 3, fu = 70 } },
+  { count = 28, where = { han = 4, fu = 20 } },
+  { count = 28, where = { han = 4, fu = 25 } },
+  { count = 28, where = { han = 4, fu = 30 } },
+  { count = 28, where = { han = 4, fu = 40 } },
+  { count = 28, where = { han = 4, fu = 50 } },
+  { count = 28, where = { han = 4, fu = 60 } },
+  { count = 28, where = { han = 4, fu = 70 } },
+  { count = 22, where = { han = [1, 2, 3, 4], fu = [80, 90, 100, 110] } },
+  { count = 28, where = { han = 5 } },
+  { count = 28, where = { han = 6 } },
+  { count = 28, where = { han = 7 } },
+  { count = 28, where = { han = 8 } },
+  { count = 28, where = { han = 9 } },
+  { count = 28, where = { han = 10 } },
+  { count = 28, where = { han = 11 } },
+  { count = 28, where = { han = 12 } },
+  { count = 26, where = { limitTier = "kazoe-yakuman" } },
+]
+yakuman = [
+  { count = 1, where = { yaku = "suuankou" } },
+  { count = 1, where = { yaku = "kokushi-musou" } },
+  { count = 1, where = { yaku = "daisangen" } },
+  { count = 1, where = { yaku = "shousuushii" } },
+  { count = 1, where = { yaku = "suuankou-tanki" } },
+  { count = 1, where = { yaku = "tsuuiisou" } },
+  { count = 1, where = { yaku = "chinroutou" } },
+  { count = 1, where = { yaku = "ryuuiisou" } },
+  { count = 1, where = { yaku = "chuuren-poutou" } },
+  { count = 1, where = { yaku = "kokushi-musou-13-wait" } },
+  { count = 1, where = { yaku = "daisuushii" } },
+]
+
+# Hands whose points change with raw fu 2 higher or lower, spread over how they are made:
+# raw fu 30 (always a closed tsumo, 100 hands, or an open hand, 200), raw fu 32 (a closed ron,
+# 150, a closed tsumo, 100, or an open hand, 150), raw fu 40 or 42 (250) and raw fu 50 or more
+# (50), so the hands just over a rounding line and just on it both turn up.
+# Skill: careful fu counting.
 [[drill]]
 key = "fu-rounding-edge"
 target = 1000
 pool = { tags = "knife-edge-fu" }
+quotas = [
+  { count = 100, where = { rawFu = 30, open = false } },
+  { count = 200, where = { rawFu = 30, open = true } },
+  { count = 150, where = { rawFu = 32, open = false, tsumo = false } },
+  { count = 100, where = { rawFu = 32, open = false, tsumo = true } },
+  { count = 150, where = { rawFu = 32, open = true } },
+  { count = 250, where = { rawFu = [40, 42] } },
+  { count = 50, where = { rawFu = [50, 52, 60, 62, 70, 72, 82] } },
+]
 
-# Hands whose tiles split into sets and a pair in more than one way, at different fu,
-# counting only the splits that have a yaku.
+# Hands whose tiles split into sets and a pair in more than one way, at different fu and at
+# different points, counting only the splits that have a yaku. The four kinds of fork are tags
+# of their own, and a hand whose splits all pay the same points has none, so it is left out:
+# the choice costs nothing there. A wait that hides fu, the commonest fork with something to
+# find, takes 550 hands: 400 with 1 to 3 han, 100 with 4 han (so the fu may push it to mangan)
+# and 50 with 50 fu or more. Most such hands are plain pinfu hands with an obvious answer, so
+# pinfu-beats-wait-fu is kept to 200. A triplet read as a sequence takes 150 and regrouped
+# sets 100.
 # Skill: choosing the highest-scoring way to split the tiles.
 [[drill]]
 key = "tricky-waits"
 target = 1000
-pool = { tags = "ambiguous-wait" }
+pool = { tags = ["regrouped-sets", "triplet-or-sequence", "hidden-wait-fu", "pinfu-beats-wait-fu"] }
+quotas = [
+  { count = 50, where = { tags = "hidden-wait-fu", fu = [50, 60, 70, 80, 90, 100, 110] } },
+  { count = 400, where = { tags = "hidden-wait-fu", han = [1, 2, 3] } },
+  { count = 100, where = { tags = "hidden-wait-fu", han = 4 } },
+  { count = 200, where = { tags = "pinfu-beats-wait-fu" } },
+  { count = 150, where = { tags = "triplet-or-sequence" } },
+  { count = 100, where = { tags = "regrouped-sets" } },
+]
 
-# Hands with 50 fu or more, as ingest's high-fu threshold sets it, and 4 han or fewer,
-# so the fu still decide the points.
+# Hands with 40 fu or more and 3 han or fewer, so the fu still decide the points and mangan
+# never hides them. 100 are 40 fu hands with a kan, so a kan does not mean 50 fu or more;
+# the rest are 300 hands of 50 fu, 300 of 60, 250 of 70 and 50 of 80 or more.
 # Skill: large fu from kans and honour triplets.
 [[drill]]
 key = "high-fu"
 target = 1000
-pool = { tags = "high-fu" }
+pool = { han = [1, 2, 3], fu = [40, 50, 60, 70, 80, 90, 100, 110] }
+quotas = [
+  { count = 100, where = { fu = 40, callTypes = ["closed-kan", "added-kan", "open-kan"] } },
+  { count = 300, where = { fu = 50 } },
+  { count = 300, where = { fu = 60 } },
+  { count = 250, where = { fu = 70 } },
+  { count = 50, where = { fu = [80, 90, 100, 110] } },
+]
 
-# Open hands with 4 han or fewer. About half have the open pinfu shape: raw fu 20, scored
-# as 30. That tag gives the fu away, so the rest are open lookalikes with other raw fu.
+# Open hands with 4 han or fewer. 200 have raw fu 20, scored as 30 (the open pinfu shape),
+# 250 have other raw fu that round to 30 (22 to 30), 350 score 40 fu and 100 score 50 or
+# more; the last 100 are drawn from all open hands with 4 han or fewer.
 # Skill: open hands with 20 fu round up to 30.
 [[drill]]
 key = "open-hand-fu"
 target = 1000
 pool = { open = true, han = [1, 2, 3, 4] }
-trap = { tags = "open-pinfu-shape" }
-lookalikes = 0.5
+quotas = [
+  { count = 200, where = { rawFu = 20 } },
+  { count = 250, where = { rawFu = [22, 24, 26, 28, 30] } },
+  { count = 350, where = { fu = 40 } },
+  { count = 100, where = { fu = [50, 60, 70, 80, 90, 100, 110] } },
+]
 
-# Hands with 3 or 4 han. About half reach mangan because of their fu (3 han with 70 fu or
-# more, 4 han with 40 or more). That tag gives the points away, so the rest are lookalikes
-# that stay below mangan. Skill: when fu push 3-4 han to mangan.
+# Hands with 3 or 4 han, about half of them mangan because of their fu, spread over the
+# kinds of hand that need a count. 4 han with 40 fu or more is mangan: a closed ron 140, a
+# closed tsumo 130, an open hand 130. 3 han with 70 fu or more is mangan too: 100. 4 han
+# below mangan: 30 fu closed tsumo 120, open 140 and pinfu ron 60, and 20 or 25 fu, 40 pinfu
+# tsumo and 10 chiitoitsu. 3 han with 60 fu (60), with 50 fu and a kan (40) or with 30 or 40 fu
+# and a kan (20) are the hands just under the line. The last 10 are drawn from all 3 and 4 han.
+# Skill: when fu push 3-4 han to mangan.
 [[drill]]
 key = "mangan-or-not"
 target = 1000
 pool = { han = [3, 4] }
-trap = { tags = "fu-mangan" }
-lookalikes = 0.5
+quotas = [
+  { count = 140, where = { han = 4, fu = [40, 50, 60, 70, 80, 90, 100, 110], open = false, tsumo = false } },
+  { count = 130, where = { han = 4, fu = [40, 50, 60, 70, 80, 90, 100, 110], open = false, tsumo = true } },
+  { count = 130, where = { han = 4, fu = [40, 50, 60, 70, 80, 90, 100, 110], open = true } },
+  { count = 100, where = { han = 3, fu = [70, 80, 90, 100, 110] } },
+  { count = 120, where = { han = 4, fu = 30, open = false, tsumo = true } },
+  { count = 140, where = { han = 4, fu = 30, open = true } },
+  { count = 60, where = { han = 4, fu = 30, yaku = "pinfu" } },
+  { count = 40, where = { han = 4, fu = 20 } },
+  { count = 10, where = { han = 4, fu = 25 } },
+  { count = 60, where = { han = 3, fu = 60 } },
+  { count = 40, where = { han = 3, fu = 50, callTypes = ["closed-kan", "added-kan", "open-kan"] } },
+  { count = 20, where = { han = 3, fu = [30, 40], callTypes = ["closed-kan", "added-kan", "open-kan"] } },
+]
 
-# Hands with a yaku worth 1 han less when open; the closed ones are the lookalikes.
+# Hands with a yaku worth 1 han less when open (sanshoku doujun, ittsu, chanta, junchan, honitsu
+# or chinitsu), where being open or closed changes what the hand pays, so the han lost is what
+# the player has to count. Each yaku comes open and closed in the same numbers, except chanta
+# (80 open, 60 closed) and honitsu (120 open, 80 closed): junchan 60 and 60, chinitsu 50 and 50,
+# ittsu 100 and 100, sanshoku doujun 120 and 120.
 # Skill: the han lost when the hand is open.
 [[drill]]
 key = "open-hand-han"
 target = 1000
-pool = { yaku = ["sanshoku-doujun", "ittsu", "chanta", "junchan", "honitsu", "chinitsu"] }
-trap = { open = true }
-lookalikes = 0.5
+pool = { yaku = ["sanshoku-doujun", "ittsu", "chanta", "junchan", "honitsu", "chinitsu"], kuisagariChangesPoints = true }
+quotas = [
+  { count = 60, where = { yaku = "junchan", open = true } },
+  { count = 60, where = { yaku = "junchan", open = false } },
+  { count = 50, where = { yaku = "chinitsu", open = true } },
+  { count = 50, where = { yaku = "chinitsu", open = false } },
+  { count = 80, where = { yaku = "chanta", open = true } },
+  { count = 60, where = { yaku = "chanta", open = false } },
+  { count = 100, where = { yaku = "ittsu", open = true } },
+  { count = 100, where = { yaku = "ittsu", open = false } },
+  { count = 120, where = { yaku = "honitsu", open = true } },
+  { count = 80, where = { yaku = "honitsu", open = false } },
+  { count = 120, where = { yaku = "sanshoku-doujun", open = true } },
+  { count = 120, where = { yaku = "sanshoku-doujun", open = false } },
+]
 
-# Hands holding dora that the dora indicators (kan dora included) name; a hand whose only
-# dora are red fives or ura dora isn't taken. About half hold the dora of an indicator that
-# wraps round (9 names 1, North names East, Chun names Haku); the rest are lookalikes.
-# Skill: reading dora indicators.
-[[drill]]
-key = "hidden-dora"
-target = 1000
-pool = { yaku = "dora" }
-trap = { tags = "wraparound-dora" }
-lookalikes = 0.5
-
-# Haneman and above. Sanbaiman, kazoe yakuman and yakuman are about 1 in 100 of these
-# hands in real games; here they make up a fifth of the drill. They are about 1 in 1,200
-# of all hands, so this drill needs the logs of many more games than most.
+# Haneman and above, 850 hands: 190 of 6 han, 145 of 7, 145 of 8, 100 of 9, 100 of 10, 75 of
+# 11, 50 of 12 and 45 kazoe yakuman. 150 yakuman hands come on top, one kind each as often as
+# a player could use: suuankou, kokushi musou and daisangen 30 each, shousuushii 20, suuankou
+# tanki 15, tsuuiisou 7, chinroutou, ryuuiisou and chuuren poutou 5 each, the 13-wait kokushi
+# musou 2 and daisuushii 1. These are rare hands (sanbaiman and above are about 1 in 1,200 of
+# all hands), so this drill needs the logs of many more games than most.
 # Skill: han counting for big hands, limit tiers.
 [[drill]]
 key = "big-hands"
-target = 1000
-pool = { limitTier = ["haneman", "baiman", "sanbaiman", "kazoe-yakuman", "yakuman"] }
-quotas = [{ share = 0.2, where = { limitTier = ["sanbaiman", "kazoe-yakuman", "yakuman"] } }]
+target = 850
+pool = { limitTier = ["haneman", "baiman", "sanbaiman", "kazoe-yakuman"] }
+quotas = [
+  { count = 190, where = { han = 6 } },
+  { count = 145, where = { han = 7 } },
+  { count = 145, where = { han = 8 } },
+  { count = 100, where = { han = 9 } },
+  { count = 100, where = { han = 10 } },
+  { count = 75, where = { han = 11 } },
+  { count = 50, where = { han = 12 } },
+  { count = 45, where = { limitTier = "kazoe-yakuman" } },
+]
+yakuman = [
+  { count = 30, where = { yaku = "suuankou" } },
+  { count = 30, where = { yaku = "kokushi-musou" } },
+  { count = 30, where = { yaku = "daisangen" } },
+  { count = 20, where = { yaku = "shousuushii" } },
+  { count = 15, where = { yaku = "suuankou-tanki" } },
+  { count = 7, where = { yaku = "tsuuiisou" } },
+  { count = 5, where = { yaku = "chinroutou" } },
+  { count = 5, where = { yaku = "ryuuiisou" } },
+  { count = 5, where = { yaku = "chuuren-poutou" } },
+  { count = 2, where = { yaku = "kokushi-musou-13-wait" } },
+  { count = 1, where = { yaku = "daisuushii" } },
+]
 
-# Tsumo hands, dealer and non-dealer, at their real-game frequency: about 3 in 10 are
-# the dealer's and about a third have honba. Skill: scoring a tsumo and splitting its payments.
+# Tsumo hands, spread over the payments of the table: each row from 1 han 30 fu up gets its
+# share of the 1,000 (300/500 and 500 all, 400/700, 500/1000 and so on, the common ones most),
+# 200 are mangan, haneman or baiman, and 20 sanbaiman or kazoe yakuman. 40% of every row are the
+# dealer's hands, and 20 yakuman tsumo hands, 40% of them the dealer's, come on top.
+# Skill: scoring a tsumo and splitting its payments.
 [[drill]]
 key = "tsumo-payments"
 target = 1000
 pool = { tsumo = true }
+quotas = [
+  { count = 80, where = { han = 1, fu = 30 } },
+  { count = 40, where = { han = 2, fu = 20 } },
+  { count = 40, where = { han = 1, fu = 40 } },
+  { count = 90, where = { han = 2, fu = 30 } },
+  { count = 50, where = { han = 3, fu = 20 } },
+  { count = 50, where = { han = 2, fu = 40 } },
+  { count = 90, where = { han = 3, fu = 30 } },
+  { count = 50, where = { han = 4, fu = 20 } },
+  { count = 50, where = { han = 3, fu = 40 } },
+  { count = 90, where = { han = 4, fu = 30 } },
+  { count = 25, where = { han = 3, fu = 25 } },
+  { count = 25, where = { han = 4, fu = 25 } },
+  { count = 20, where = { han = 1, fu = 50 } },
+  { count = 20, where = { han = 2, fu = 50 } },
+  { count = 20, where = { han = 3, fu = 50 } },
+  { count = 30, where = { han = [1, 2, 3], fu = 60 } },
+  { count = 10, where = { han = [1, 2], fu = [70, 80, 90, 100, 110] } },
+  { count = 200, where = { limitTier = ["mangan", "haneman", "baiman"] } },
+  { count = 20, where = { limitTier = ["sanbaiman", "kazoe-yakuman"] } },
+]
+split = { share = 0.4, where = { dealer = true } }
+yakuman = [{ count = 20, where = { tsumo = true } }]
 
-# Ron hands, dealer and non-dealer, at their real-game frequency.
+# Ron hands, spread over the payments of the table: 80 for each of the seven commonest rows
+# (1 han 30 and 40 fu, 2 han 30 and 40, 3 han 30 and 40, 4 han 30), 40 for each of 25 fu at
+# 2, 3 and 4 han, 30 for each of 50 fu at 1, 2 and 3 han, 30 for 60 fu or more at 1 and 2 han,
+# 20 for 3 han 60 fu, and 100 mangan, 50 haneman, 20 baiman and 10 sanbaiman or kazoe yakuman.
+# 40% of every row are the dealer's hands, and 20 yakuman rons, 40% of them the dealer's,
+# come on top.
 # Skill: scoring a ron, paid by the discarder alone.
 [[drill]]
 key = "ron-payments"
 target = 1000
 pool = { tsumo = false }
+quotas = [
+  { count = 80, where = { han = 1, fu = 30 } },
+  { count = 80, where = { han = 1, fu = 40 } },
+  { count = 80, where = { han = 2, fu = 30 } },
+  { count = 80, where = { han = 2, fu = 40 } },
+  { count = 80, where = { han = 3, fu = 30 } },
+  { count = 80, where = { han = 3, fu = 40 } },
+  { count = 80, where = { han = 4, fu = 30 } },
+  { count = 40, where = { han = 2, fu = 25 } },
+  { count = 40, where = { han = 3, fu = 25 } },
+  { count = 40, where = { han = 4, fu = 25 } },
+  { count = 30, where = { han = 1, fu = 50 } },
+  { count = 30, where = { han = 2, fu = 50 } },
+  { count = 30, where = { han = 3, fu = 50 } },
+  { count = 30, where = { han = [1, 2], fu = [60, 70, 80, 90, 100, 110] } },
+  { count = 20, where = { han = 3, fu = 60 } },
+  { count = 100, where = { limitTier = "mangan" } },
+  { count = 50, where = { limitTier = "haneman" } },
+  { count = 20, where = { limitTier = "baiman" } },
+  { count = 10, where = { limitTier = ["sanbaiman", "kazoe-yakuman"] } },
+]
+split = { share = 0.4, where = { dealer = true } }
+yakuman = [{ count = 20, where = { tsumo = false } }]

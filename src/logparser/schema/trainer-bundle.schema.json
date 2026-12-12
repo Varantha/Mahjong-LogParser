@@ -7,7 +7,7 @@
     { "$ref": "#/$defs/handChunk" }
   ],
   "$defs": {
-    "schemaVersion": { "const": "2.1.0" },
+    "schemaVersion": { "const": "2.2.0" },
 
     "manifest": {
       "description": "manifest.json: what the bundle holds and where its hands are.",
@@ -338,8 +338,8 @@
     },
 
     "tagKey": {
-      "description": "A tag's key. A tag is a named fact derived from a hand, often a trap a player could fall into; the trainer turns the key into display text. Plain values such as han, fu or yaku are never tags.",
-      "enum": ["kuisagari", "wraparound-dora", "ambiguous-wait", "open-pinfu-shape", "fu-mangan", "high-fu", "knife-edge-fu"]
+      "description": "A tag's key. A tag is a named fact derived from a hand, often a trap a player could fall into; the trainer turns the key into display text. Plain values such as han, fu or yaku are never tags. The four tags after ambiguous-wait name the kind of fork an ambiguous-wait hand holds (since 2.2.0); a hand has at most one of them, and an ambiguous-wait hand whose splits all pay the same points has none.",
+      "enum": ["kuisagari", "wraparound-dora", "ambiguous-wait", "hidden-wait-fu", "triplet-or-sequence", "regrouped-sets", "pinfu-beats-wait-fu", "open-pinfu-shape", "fu-mangan", "high-fu", "knife-edge-fu"]
     }
   }
 }

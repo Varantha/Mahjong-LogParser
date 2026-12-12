@@ -45,7 +45,7 @@ Where a hand's raw fu come from: the base, a closed ron or a tsumo, each set, th
 _Avoid_: fu details, fu reasons (the `mahjong` library's terms)
 
 **Split**:
-One way of reading a hand's tiles as four sets and a pair, its calls kept as they were made, together with the concealed set or pair the winning tile completed. A hand can have several splits with different fu; Tenhou scores the one worth the most points. A split without a yaku can't win, so it is never scored. Seven pairs is not a split.
+One way of reading a hand's tiles as four sets and a pair, its calls kept as they were made, together with the concealed set or pair the winning tile completed. A hand can have several splits with different fu; Tenhou scores the one worth the most points. A split without a yaku can't win, so it is never scored. Seven pairs is not a split. The hand store keeps every scored split with its sets, completed set, han, fu and points, which the tags of an ambiguous wait are worked out from.
 _Avoid_: decomposition, interpretation, hand division (the `mahjong` library's terms)
 
 **Limit tier**:
@@ -65,7 +65,7 @@ A named fact derived from a hand, often a trap a player could fall into. Players
 _Avoid_: indicator (clashes with dora indicator), category, flag
 
 **Drill**:
-A set of hands a player picks to practise one scoring skill. Drills are built from tags and plain values.
+A set of hands a player picks to practise one scoring skill. Drills are built from tags and plain values. A drill's base is its target number of hands; its yakuman extras come on top.
 _Avoid_: category, mode, challenge, quiz
 
 **Drill catalogue**:
@@ -76,17 +76,17 @@ _Avoid_: drill config, drill list
 The hands a drill may take, described by plain values and tags. A drill with no pool may take any verified hand.
 _Avoid_: filter, candidates
 
-**Trap**:
-What a hand in a drill must have for a player to fall into the mistake the drill practises, such as being open in a drill on the han lost when open.
-_Avoid_: target (a drill's target is its number of hands)
-
-**Lookalike**:
-A hand in a drill that comes from the same pool as the drill's trap hands but does not have the trap, so the drill doesn't give the answer away.
-_Avoid_: decoy, filler
-
 **Quota**:
-A share of a drill kept for the pool hands that also meet some conditions, so they appear more often than in real games.
+A number of a drill's hands kept for the pool hands that also meet some conditions, so they appear more often than in real games.
 _Avoid_: weight, boost
+
+**Split**:
+A share of every part of a drill kept for the hands that also meet a condition, such as 40% dealer hands in every cell.
+_Avoid_: balance, ratio
+
+**Yakuman extra**:
+Yakuman hands a drill adds on top of its target. The base of a drill never takes a yakuman hand.
+_Avoid_: bonus hands, rare hands
 
 ### Verification
 
