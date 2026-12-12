@@ -26,9 +26,12 @@
 # when open, and that would pay other points if they were open when they are closed, or
 # closed when they are open.
 #
-# A drill may also keep quotas, a list of { share = ..., where = { conditions } }: each
-# keeps its share of the drill for the pool hands that also meet `where`, so they turn up
-# more often than in real games. The rest is drawn from the whole pool.
+# A drill may also keep quotas, a list of { count = ..., where = { conditions } }: each
+# keeps that many of the drill's hands for the pool hands that also meet `where`, so they
+# turn up more often than in real games. A quota may give a share of the drill's target in
+# place of a count: { share = 0.1, where = ... }. The rest of the drill, whatever the quotas
+# leave, is drawn from the whole pool. A hand goes to the first quota that takes it, as the
+# quotas are listed, so list a narrow quota before a wide one it lies inside.
 # A share that the hand store leaves short is made up from the other shares' pool hands;
 # only a drill whose whole pool is short falls short.
 #

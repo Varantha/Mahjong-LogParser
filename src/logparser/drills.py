@@ -31,7 +31,7 @@ KUISAGARI_CHANGES_POINTS = "kuisagariChangesPoints"
 CONDITION_NAMES = frozenset({*PLAIN_VALUE_NAMES, TAGS_CONDITION, KUISAGARI_CHANGES_POINTS})
 YAKUMAN_TIER = "yakuman"  # the limit tier of a hand with a yakuman; a kazoe yakuman has a tier of its own
 DRILL_FIELDS = frozenset({"key", "target", "pool", "quotas", "split", "yakuman"})
-QUOTA_FIELDS = frozenset({"share", "where"})
+QUOTA_FIELDS = frozenset({"share", "count", "where"})
 SPLIT_FIELDS = frozenset({"share", "where"})
 YAKUMAN_FIELDS = frozenset({"count", "where"})
 
@@ -105,11 +105,15 @@ class Part:
 
 @dataclass(frozen=True)
 class Quota:
-    """A share of a drill kept for the pool hands that also meet `where`, so they appear more often
-    than in real games."""
+    """Hands of a drill kept for the pool hands that also meet `where`, so they appear more often than in real
+    games: a share of the drill's target, or a count of hands."""
 
-    share: float
     where: Conditions
+    share: float | None = None
+    count: int | None = None
+
+    def hands(self, target: int) -> int:
+        return self.count if self.count is not None else _hands(self.share, target)
 
 
 @dataclass(frozen=True)
@@ -153,7 +157,7 @@ class Drill:
 
     def parts(self) -> list[Part]:
         """The parts of the base: each quota, then the rest of the target."""
-        quotas = [Part(str(quota.where), _hands(quota.share, self.target),
+        quotas = [Part(str(quota.where), quota.hands(self.target),
                        lambda hand, where=quota.where: self.takes_base(hand) and where.met_by(hand))
                   for quota in self.quotas]
         rest = Part("pool", self.target - sum(quota.wanted for quota in quotas), self.takes_base)
@@ -253,9 +257,12 @@ def _drill(entry: dict) -> Drill:
         if unknown := sorted(set(quota) - QUOTA_FIELDS):
             raise refuse(f"unknown quota field {', '.join(unknown)}")
         check_conditions(quota["where"])
-    if (not all(0 <= quota["share"] <= 1 for quota in quotas)
-            or sum(_hands(quota["share"], entry["target"]) for quota in quotas) > entry["target"]):
-        raise refuse("each of the quotas must have a share from 0 to 1, together no more than the whole drill")
+    if not all(("share" in quota) != ("count" in quota) for quota in quotas):
+        raise refuse("each of the quotas must have a share or a count of hands, not both")
+    if (not all(0 <= quota.get("share", 0) <= 1 and 0 <= quota.get("count", 0) for quota in quotas)
+            or sum(_quota(quota).hands(entry["target"]) for quota in quotas) > entry["target"]):
+        raise refuse("each of the quotas must have a share from 0 to 1 or a count of hands from 0, "
+                     "together no more than the whole drill")
     split = entry.get("split")
     if split is not None:
         if unknown := sorted(set(split) - SPLIT_FIELDS):
@@ -276,10 +283,14 @@ def _drill(entry: dict) -> Drill:
         key=key,
         target=entry["target"],
         pool=Conditions(pool),
-        quotas=tuple(Quota(quota["share"], Conditions(quota["where"])) for quota in quotas),
+        quotas=tuple(_quota(quota) for quota in quotas),
         split=None if split is None else Split(split["share"], Conditions(split["where"])),
         yakuman=tuple(YakumanExtra(extra["count"], Conditions(extra["where"])) for extra in yakuman),
     )
+
+
+def _quota(entry: dict) -> Quota:
+    return Quota(Conditions(entry["where"]), share=entry.get("share"), count=entry.get("count"))
 
 
 def draw_drills(catalogue: list[Drill], hands: Iterable[dict], *, seed: int = 0) -> list[DrawnDrill]:

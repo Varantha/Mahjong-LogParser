@@ -336,6 +336,27 @@ def test_a_share_is_that_many_hands_of_the_target_whatever_floats_do(tmp_path, t
     assert [sum(1 for hand in drawn if hand["plainValues"]["han"] == han) for han in range(1, 7)] == counts + [0] * (6 - len(counts))
 
 
+def test_a_quota_can_name_a_count_of_hands_in_place_of_a_share(tmp_path):
+    [drill] = catalogue(tmp_path, """
+        [[drill]]
+        key = "big-hands"
+        target = 850
+        quotas = [
+          { count = 190, where = { han = 6 } },
+          { count = 145, where = { han = 7 } },
+          { share = 0.1, where = { han = 8 } },
+        ]
+    """)
+    hands = [hand(han * 1000 + number, han=han) for han in (6, 7, 8, 9) for number in range(800)]
+
+    [big_hands] = draw_drills([drill], hands)
+
+    drawn = [hand for hand in hands if hand["id"] in drawn_ids(big_hands)]
+    counts = {han: sum(1 for hand in drawn if hand["plainValues"]["han"] == han) for han in (6, 7, 8, 9)}
+    assert (counts[6] >= 190, counts[7] >= 145, counts[8] >= 85, sum(counts.values())) == (True, True, True, 850)
+    assert [part.wanted for part in drill.parts()] == [190, 145, 85, 430]
+
+
 def test_quotas_that_add_up_to_exactly_the_whole_drill_are_accepted_however_the_floats_add_up(tmp_path):
     shares = [0.08, 0.04, 0.04, 0.09, 0.05, 0.05, 0.09, 0.05, 0.05, 0.09, 0.025, 0.025, 0.02, 0.02, 0.02, 0.03, 0.01,
               0.20, 0.02]
@@ -352,6 +373,9 @@ def test_quotas_that_add_up_to_exactly_the_whole_drill_are_accepted_however_the_
     ('quotas = [{ share = 0.5, where = { dealr = true } }]', "dealr"),
     ('pool = { tags = "no-such-tag" }', "no-such-tag"),
     ('quotas = [{ share = 0.5, were = { dealer = true } }]', "were"),
+    ('quotas = [{ share = 0.5, count = 5, where = { dealer = true } }]', "share or a count"),
+    ('quotas = [{ where = { dealer = true } }]', "share or a count"),
+    ('quotas = [{ count = 501, where = { dealer = true } }, { count = 0, where = { honba = 1 } }]', "quotas"),
     ('quotas = [{ share = 0.6, where = { dealer = true } }, { share = 0.6, where = { honba = 1 } }]', "quotas"),
     ('pool = { limitTier = ["haneman", "yakuman"] }', "yakuman hands only as its yakuman extras"),
     ('quotas = [{ share = 0.5, where = { limitTier = "yakuman" } }]', "yakuman hands only as its yakuman extras"),
