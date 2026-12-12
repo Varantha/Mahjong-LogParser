@@ -273,6 +273,27 @@ def test_a_verified_hand_won_in_a_situation_the_trainer_leaves_out_never_reaches
     assert (verified, manifest["counts"]["hands"], manifest["drills"]) == (1, 0, [{"key": "everything", "handIds": [], "chunks": []}])
 
 
+def test_the_second_winner_of_a_double_ron_and_a_double_yakuman_never_reach_the_bundle(tmp_path):
+    logs = LogStore(tmp_path / "log-store")
+    logs.add(LOG_ID, game(
+        init(round_number=0), closed_win(who=1),
+        init(round_number=1), closed_win(who=2),
+        init(round_number=2), closed_win(who=3),
+        init(round_number=3), closed_win(who=0, from_who=3),
+    ))
+    with HandStore(tmp_path / "hand-store.sqlite") as hands:
+        ingest(logs, hands)
+        records = hands.log_hands(LOG_ID)
+        records[1]["situation"]["secondWinner"] = True
+        records[2]["answerKey"].update(han=26, limitTier="yakuman")  # as a double yakuman, such as daisangen with tsuuiisou
+        records[3]["answerKey"].update(han=13, limitTier="yakuman")  # a single yakuman stays
+        hands.replace_log(LOG_ID, records)
+
+        manifest = export_bundle(hands, tmp_path / "bundle", EVERYTHING, built_at=BUILT_AT).manifest
+
+    assert manifest["drills"][0]["handIds"] == [f"{LOG_ID}/0/0", f"{LOG_ID}/3/0"]
+
+
 def test_a_hand_won_with_ippatsu_reaches_the_bundle_and_its_situation_says_so(tmp_path):
     logs = LogStore(tmp_path / "log-store")
     logs.add(LOG_ID, AGREEING["ippatsu"])

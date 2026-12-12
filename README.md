@@ -43,6 +43,8 @@ A hand that fails any check is quarantined: it stays in the hand store with a re
 
 The trainer leaves out double riichi, haitei, houtei, rinshan, chankan, tenhou and chiihou. A hand won in one of those situations stays in the hand store and never reaches the bundle, so a bundle hand's situation gives only its winds, dealer, honba, riichi sticks, second winner, tsumo or ron, riichi and ippatsu.
 
+Export also leaves out the second winner of a double ron, which collects none of the honba and riichi sticks on the table, and the double yakuman, a yakuman of more than 13 han, which the trainer does not score. Those hands stay in the hand store too and reach no drill.
+
 In the bundle each call is its call string: the call's tiles as they lie on the table, left to right, then the suit.
 
 | Call string | Call |
