@@ -14,6 +14,7 @@ import random
 import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
 
 from logparser.plain_values import PLAIN_VALUE_NAMES
@@ -23,8 +24,9 @@ CATALOGUE_PATH = Path(__file__).with_name("drills.toml")
 TAGS_CONDITION = "tags"  # the name of a condition on a hand's tags
 CONDITION_NAMES = frozenset({*PLAIN_VALUE_NAMES, TAGS_CONDITION})
 YAKUMAN_TIER = "yakuman"  # the limit tier of a hand with a yakuman; a kazoe yakuman has a tier of its own
-DRILL_FIELDS = frozenset({"key", "target", "pool", "quotas", "yakuman"})
+DRILL_FIELDS = frozenset({"key", "target", "pool", "quotas", "split", "yakuman"})
 QUOTA_FIELDS = frozenset({"share", "where"})
+SPLIT_FIELDS = frozenset({"share", "where"})
 YAKUMAN_FIELDS = frozenset({"count", "where"})
 
 
@@ -87,6 +89,15 @@ class Quota:
 
 
 @dataclass(frozen=True)
+class Split:
+    """A share of every part of a drill kept for the hands that also meet `where`, so a drill can hold
+    the same share of, say, dealer hands in every cell without writing each cell twice."""
+
+    share: float
+    where: Conditions
+
+
+@dataclass(frozen=True)
 class YakumanExtra:
     """Yakuman hands that meet `where`, drawn on top of the drill's target. `count` is hands, not a share."""
 
@@ -99,12 +110,17 @@ class Drill:
     """A drill in the catalogue. Each quota takes its share first and the rest of the drill is drawn from
     the whole pool. The target is the drill's base, and no part of the base takes a hand with a yakuman
     (a kazoe yakuman is no yakuman). The yakuman extras are drawn on top, from the yakuman hands that meet
-    their conditions, whatever the pool says."""
+    their conditions, whatever the pool says.
+
+    With a split, every part of the drill, each quota, the rest and each yakuman extra, becomes two: the
+    split's share of its hands go to hands that also meet the split's conditions, and the others to hands
+    that do not."""
 
     key: str
     target: int
     pool: Conditions = Conditions()
     quotas: tuple[Quota, ...] = ()
+    split: Split | None = None
     yakuman: tuple[YakumanExtra, ...] = ()
 
     def takes_base(self, hand: dict) -> bool:
@@ -113,15 +129,37 @@ class Drill:
 
     def parts(self) -> list[Part]:
         """The parts of the base: each quota, then the rest of the target."""
-        quotas = [Part(str(quota.where), round(self.target * quota.share),
+        quotas = [Part(str(quota.where), _hands(quota.share, self.target),
                        lambda hand, where=quota.where: self.takes_base(hand) and where.met_by(hand))
                   for quota in self.quotas]
-        return [*quotas, Part("pool", self.target - sum(quota.wanted for quota in quotas), self.takes_base)]
+        rest = Part("pool", self.target - sum(quota.wanted for quota in quotas), self.takes_base)
+        return self._divided([*quotas, rest])
 
     def yakuman_parts(self) -> list[Part]:
-        return [Part(str(extra.where), extra.count,
-                     lambda hand, where=extra.where: hand["limitTier"] == YAKUMAN_TIER and where.met_by(hand))
-                for extra in self.yakuman]
+        return self._divided([
+            Part(str(extra.where), extra.count,
+                 lambda hand, where=extra.where: hand["limitTier"] == YAKUMAN_TIER and where.met_by(hand))
+            for extra in self.yakuman])
+
+    def _divided(self, parts: list[Part]) -> list[Part]:
+        if self.split is None:
+            return parts
+        where = self.split.where
+        divided = []
+        for part in parts:
+            meeting = _hands(self.split.share, part.wanted)
+            divided += [
+                Part(f"{part.name}, {where}", meeting, lambda hand, part=part: part.takes(hand) and where.met_by(hand)),
+                Part(f"{part.name}, not {where}", part.wanted - meeting,
+                     lambda hand, part=part: part.takes(hand) and not where.met_by(hand)),
+            ]
+        return divided
+
+
+def _hands(share: float, of: int) -> int:
+    """How many of `of` hands a share is, to the nearest hand. A share is read as the decimal the catalogue
+    writes, so 0.145 of 1,000 is 145 whatever the float 0.145 holds."""
+    return round(Fraction(str(share)) * of)
 
 
 @dataclass(frozen=True)
@@ -191,8 +229,16 @@ def _drill(entry: dict) -> Drill:
         if unknown := sorted(set(quota) - QUOTA_FIELDS):
             raise refuse(f"unknown quota field {', '.join(unknown)}")
         check_conditions(quota["where"])
-    if not all(0 <= quota["share"] for quota in quotas) or sum(quota["share"] for quota in quotas) > 1:
+    if (not all(0 <= quota["share"] <= 1 for quota in quotas)
+            or sum(_hands(quota["share"], entry["target"]) for quota in quotas) > entry["target"]):
         raise refuse("each of the quotas must have a share from 0 to 1, together no more than the whole drill")
+    split = entry.get("split")
+    if split is not None:
+        if unknown := sorted(set(split) - SPLIT_FIELDS):
+            raise refuse(f"unknown split field {', '.join(unknown)}")
+        if not 0 <= split["share"] <= 1:
+            raise refuse("the split must have a share from 0 to 1")
+        check_conditions(split["where"])
     pool = entry.get("pool", {})
     check_conditions(pool)
     yakuman = entry.get("yakuman", [])
@@ -207,6 +253,7 @@ def _drill(entry: dict) -> Drill:
         target=entry["target"],
         pool=Conditions(pool),
         quotas=tuple(Quota(quota["share"], Conditions(quota["where"])) for quota in quotas),
+        split=None if split is None else Split(split["share"], Conditions(split["where"])),
         yakuman=tuple(YakumanExtra(extra["count"], Conditions(extra["where"])) for extra in yakuman),
     )
 

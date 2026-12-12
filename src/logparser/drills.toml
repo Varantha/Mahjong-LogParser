@@ -35,6 +35,14 @@
 # reported and not made up from the base.
 #
 #   yakuman = [{ count = 30, where = { yaku = "suuankou" } }, { count = 20, where = { tsumo = true } }]
+#
+# A drill may also hold a share of every one of its parts, each quota, the rest and each
+# yakuman extra, for the hands that meet some conditions, without writing every part twice:
+#
+#   split = { share = 0.4, where = { dealer = true } }
+#
+# splits each part into two: 40% of its hands (to the nearest hand) are dealer hands and the
+# others are not. A side that the hand store leaves short is reported by name.
 
 # Random hands at their real-game frequency. Skill: general scoring.
 [[drill]]

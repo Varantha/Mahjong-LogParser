@@ -256,6 +256,74 @@ def test_the_pool_does_not_apply_to_yakuman_extras(tmp_path):
     assert payments.yakuman_ids == [ron_yakuman["id"]]
 
 
+SPLIT = """
+    [[drill]]
+    key = "ron-payments"
+    target = 10
+    pool = { tsumo = false }
+    quotas = [
+      { share = 0.5, where = { han = 1 } },
+      { share = 0.5, where = { han = 2 } },
+    ]
+    split = { share = 0.4, where = { dealer = true } }
+    yakuman = [{ count = 5, where = { yaku = "daisangen" } }]
+"""
+
+
+def test_a_split_gives_its_share_of_every_part_of_a_drill_to_the_hands_that_meet_its_conditions(tmp_path):
+    one_han = [hand(number, dealer=number % 2 == 0) for number in range(100)]
+    two_han = [hand(number, han=2, dealer=number % 2 == 0) for number in range(100, 200)]
+    three_han = [hand(number, han=3, dealer=number % 2 == 0) for number in range(200, 300)]
+    daisangen = [yakuman_hand(number, "daisangen", dealer=number % 2 == 0) for number in range(300, 330)]
+
+    [ron_payments] = draw_drills(catalogue(tmp_path, SPLIT), one_han + two_han + three_han + daisangen)
+
+    drawn = [hand for hand in one_han + two_han + three_han + daisangen if hand["id"] in drawn_ids(ron_payments)]
+    cells = {(han, dealer): sum(1 for hand in drawn if hand["plainValues"]["han"] == han
+                                and hand["plainValues"]["dealer"] == dealer and hand["plainValues"]["limitTier"] == "none")
+             for han in (1, 2, 3) for dealer in (True, False)}
+    assert cells == {(1, True): 2, (1, False): 3, (2, True): 2, (2, False): 3, (3, True): 0, (3, False): 0}
+    assert (len(ron_payments.base_ids), len(ron_payments.yakuman_ids)) == (10, 5)
+    assert sum(1 for hand in daisangen if hand["id"] in ron_payments.yakuman_ids and hand["plainValues"]["dealer"]) == 2
+
+
+def test_a_part_a_split_leaves_short_says_which_side_of_the_split_ran_out_and_the_rest_of_the_drill_makes_it_up(tmp_path):
+    dealer_one_han = [hand(number, dealer=True) for number in range(2)]
+    non_dealer_one_han = [hand(number, dealer=False) for number in range(10, 60)]
+
+    [ron_payments] = draw_drills(catalogue(tmp_path, SPLIT), dealer_one_han + non_dealer_one_han)
+
+    assert len(ron_payments.base_ids) == 10 and ron_payments.short_by == 0
+    assert Shortfall(part="han = 1, dealer = True", wanted=2, found=2) not in ron_payments.shortfalls
+    assert Shortfall(part="han = 2, dealer = True", wanted=2, found=0) in ron_payments.shortfalls
+
+
+@pytest.mark.parametrize("target, shares, counts", [
+    (1000, [0.145, 0.285, 0.375, 0.025, 0.07, 0.1], [145, 285, 375, 25, 70, 100]),
+    (850, [0.2, 0.1, 0.06, 0.64], [170, 85, 51, 544]),
+])
+def test_a_share_is_that_many_hands_of_the_target_whatever_floats_do(tmp_path, target, shares, counts):
+    quotas = ", ".join(f"{{ share = {share}, where = {{ han = {han} }} }}" for han, share in enumerate(shares, start=1))
+    [drill] = catalogue(tmp_path, f'[[drill]]\nkey = "cells"\ntarget = {target}\nquotas = [{quotas}]\n')
+    hands = [hand(han * 10000 + number, han=han) for han in range(1, 7) for number in range(2000)]
+
+    [cells] = draw_drills([drill], hands)
+
+    drawn = [hand for hand in hands if hand["id"] in drawn_ids(cells)]
+    assert [sum(1 for hand in drawn if hand["plainValues"]["han"] == han) for han in range(1, 7)] == counts + [0] * (6 - len(counts))
+
+
+def test_quotas_that_add_up_to_exactly_the_whole_drill_are_accepted_however_the_floats_add_up(tmp_path):
+    shares = [0.08, 0.04, 0.04, 0.09, 0.05, 0.05, 0.09, 0.05, 0.05, 0.09, 0.025, 0.025, 0.02, 0.02, 0.02, 0.03, 0.01,
+              0.20, 0.02]
+    quotas = ", ".join(f"{{ share = {share}, where = {{ honba = {number} }} }}" for number, share in enumerate(shares))
+
+    [drill] = catalogue(tmp_path, f'[[drill]]\nkey = "cells"\ntarget = 1000\nquotas = [{quotas}]\n')
+
+    assert [part.wanted for part in drill.parts()] == [80, 40, 40, 90, 50, 50, 90, 50, 50, 90, 25, 25, 20, 20, 20, 30, 10,
+                                                      200, 20, 0]
+
+
 @pytest.mark.parametrize("entry, problem", [
     ('pool = { limittier = "yakuman" }', "limittier"),
     ('quotas = [{ share = 0.5, where = { dealr = true } }]', "dealr"),
@@ -264,6 +332,9 @@ def test_the_pool_does_not_apply_to_yakuman_extras(tmp_path):
     ('quotas = [{ share = 0.6, where = { dealer = true } }, { share = 0.6, where = { honba = 1 } }]', "quotas"),
     ('pool = { limitTier = ["haneman", "yakuman"] }', "yakuman hands only as its yakuman extras"),
     ('quotas = [{ share = 0.5, where = { limitTier = "yakuman" } }]', "yakuman hands only as its yakuman extras"),
+    ('split = { share = 1.5, where = { dealer = true } }', "split"),
+    ('split = { share = 0.5, were = { dealer = true } }', "were"),
+    ('split = { share = 0.5, where = { dealr = true } }', "dealr"),
     ('yakuman = [{ count = 2, were = { tsumo = true } }]', "were"),
     ('yakuman = [{ count = 2, where = { yaku = "daisangen" }, share = 0.1 }]', "share"),
     ('yakuman = [{ count = -1, where = {} }]', "count"),
