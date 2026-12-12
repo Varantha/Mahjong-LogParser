@@ -2,12 +2,13 @@
 
 The drill catalogue (drills.toml) is configuration, so drills can be added or retuned
 without code changes (see docs/adr/0001). A drill names its pool: the hands it may take,
-described by their plain values and tags. It may keep quotas for rarer pool hands, and add yakuman
-extras. Yakuman hands are the engine's own business: a drill's own parts, its quotas and the rest
-of its pool, never take one, and only its yakuman extras do. Each part
-of a drill draws at random from the hands of every year of logs at once. A drill is never
-shrunk to fit: a part that the whole hand store leaves short is made up from the drill's other
-parts, so the drill falls short only when its whole pool does.
+described by their plain values and tags. It may keep quotas for rarer pool hands, split every
+part by a share of hands that meet a condition, and add yakuman extras. Yakuman hands are the
+engine's own business: the base of a drill, its quotas and the rest of its pool, never takes
+one, and only its yakuman extras do. Each part of a drill draws at random from the hands of
+every year of logs at once. A drill is never shrunk to fit: a part of its base that the whole
+hand store leaves short is made up from the drill's other parts, so the drill falls short only
+when its whole pool does.
 """
 
 import random
@@ -138,7 +139,7 @@ class YakumanExtra:
 
 @dataclass(frozen=True)
 class Drill:
-    """A drill in the catalogue. Each quota takes its share first and the rest of the drill is drawn from
+    """A drill in the catalogue. Each quota takes its hands first and the rest of the drill is drawn from
     the whole pool. The target is the drill's base, and no part of the base takes a hand with a yakuman
     (a kazoe yakuman is no yakuman). The yakuman extras are drawn on top, from the yakuman hands that meet
     their conditions, whatever the pool says.
