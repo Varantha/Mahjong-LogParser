@@ -55,13 +55,13 @@ def test_a_condition_with_several_values_takes_hands_with_any_of_them(tmp_path):
         [[drill]]
         key = "big-hands"
         target = 500
-        pool = { limitTier = ["haneman", "yakuman"] }
+        pool = { limitTier = ["haneman", "sanbaiman"] }
     """)
-    haneman, baiman, yakuman = hand(1, limitTier="haneman"), hand(2, limitTier="baiman"), hand(3, limitTier="yakuman")
+    haneman, baiman, sanbaiman = hand(1, limitTier="haneman"), hand(2, limitTier="baiman"), hand(3, limitTier="sanbaiman")
 
-    [big_hands] = draw_drills(drills, [haneman, baiman, yakuman])
+    [big_hands] = draw_drills(drills, [haneman, baiman, sanbaiman])
 
-    assert drawn_ids(big_hands) == {haneman["id"], yakuman["id"]}
+    assert drawn_ids(big_hands) == {haneman["id"], sanbaiman["id"]}
 
 
 def test_a_condition_on_yaku_call_types_or_tags_takes_hands_holding_any_of_its_values(tmp_path):
@@ -197,12 +197,76 @@ def test_a_quota_the_hand_store_cannot_fill_is_made_up_from_the_rest_of_the_pool
     assert big_hands.shortfalls == [Shortfall(part="limitTier = sanbaiman", wanted=2, found=1)]
 
 
+YAKUMAN_EXTRAS = """
+    [[drill]]
+    key = "big-hands"
+    target = 4
+    pool = { han = [6, 13] }
+    yakuman = [
+      { count = 2, where = { yaku = "daisangen" } },
+      { count = 1, where = { yaku = "kokushi-musou" } },
+    ]
+"""
+
+
+def yakuman_hand(number: int, yaku: str, **plain_values) -> dict:
+    return hand(number, han=13, limitTier="yakuman", yaku=[yaku], **plain_values)
+
+
+def test_a_drill_draws_its_yakuman_extras_on_top_of_its_target_and_its_base_never_takes_a_yakuman(tmp_path):
+    haneman = [hand(number, han=6, limitTier="haneman") for number in range(10)]
+    daisangen = [yakuman_hand(number, "daisangen") for number in range(10, 15)]
+    kokushi = [yakuman_hand(number, "kokushi-musou") for number in range(15, 20)]
+    suuankou = [yakuman_hand(number, "suuankou") for number in range(20, 25)]
+    # Han 13 is in the pool, and a yakuman hand has it, but the base still never takes one.
+    kazoe = [hand(number, han=13, limitTier="kazoe-yakuman") for number in range(25, 27)]
+
+    [big_hands] = draw_drills(catalogue(tmp_path, YAKUMAN_EXTRAS), haneman + daisangen + kokushi + suuankou + kazoe)
+
+    assert (len(big_hands.base_ids), len(big_hands.yakuman_ids), big_hands.short_by) == (4, 3, 0)
+    assert big_hands.hand_ids == big_hands.base_ids + big_hands.yakuman_ids
+    assert set(big_hands.base_ids) <= ids(haneman + kazoe)
+    assert len(set(big_hands.yakuman_ids) & ids(daisangen)) == 2 and len(set(big_hands.yakuman_ids) & ids(kokushi)) == 1
+
+
+def test_a_yakuman_extra_the_hand_store_cannot_fill_says_so_and_is_not_made_up_from_the_base(tmp_path):
+    haneman = [hand(number, han=6, limitTier="haneman") for number in range(10)]
+    daisangen = [yakuman_hand(10, "daisangen")]
+
+    [big_hands] = draw_drills(catalogue(tmp_path, YAKUMAN_EXTRAS), haneman + daisangen)
+
+    assert (len(big_hands.base_ids), big_hands.yakuman_ids, big_hands.short_by) == (4, [daisangen[0]["id"]], 0)
+    assert big_hands.shortfalls == [Shortfall(part="yaku = daisangen", wanted=2, found=1),
+                                    Shortfall(part="yaku = kokushi-musou", wanted=1, found=0)]
+
+
+def test_the_pool_does_not_apply_to_yakuman_extras(tmp_path):
+    [drill] = catalogue(tmp_path, """
+        [[drill]]
+        key = "payments"
+        target = 2
+        pool = { tsumo = true }
+        yakuman = [{ count = 1, where = { tsumo = false } }]
+    """)
+    tsumo = [hand(number, tsumo=True) for number in range(3)]
+    ron_yakuman = yakuman_hand(3, "daisangen")
+
+    [payments] = draw_drills([drill], [*tsumo, ron_yakuman])
+
+    assert payments.yakuman_ids == [ron_yakuman["id"]]
+
+
 @pytest.mark.parametrize("entry, problem", [
     ('pool = { limittier = "yakuman" }', "limittier"),
     ('quotas = [{ share = 0.5, where = { dealr = true } }]', "dealr"),
     ('pool = { tags = "no-such-tag" }', "no-such-tag"),
     ('quotas = [{ share = 0.5, were = { dealer = true } }]', "were"),
     ('quotas = [{ share = 0.6, where = { dealer = true } }, { share = 0.6, where = { honba = 1 } }]', "quotas"),
+    ('pool = { limitTier = ["haneman", "yakuman"] }', "yakuman hands only as its yakuman extras"),
+    ('quotas = [{ share = 0.5, where = { limitTier = "yakuman" } }]', "yakuman hands only as its yakuman extras"),
+    ('yakuman = [{ count = 2, were = { tsumo = true } }]', "were"),
+    ('yakuman = [{ count = 2, where = { yaku = "daisangen" }, share = 0.1 }]', "share"),
+    ('yakuman = [{ count = -1, where = {} }]', "count"),
 ])
 def test_a_drill_the_engine_cannot_follow_is_refused_naming_the_drill_and_the_problem(tmp_path, entry, problem):
     with pytest.raises(CatalogueError, match=f"'payments'.*{problem}"):
@@ -272,8 +336,7 @@ def test_tricky_waits_takes_a_fifth_each_of_pinfu_and_the_two_rare_kinds_of_fork
 
 
 def test_everything_draws_1000_hands_of_every_kind():
-    hands = (numbered(400) + numbered(400, 400, tsumo=True, dealer=True)
-             + numbered(400, 800, han=13, limitTier="yakuman", yaku=["kokushi-musou"], open=False))
+    hands = numbered(400) + numbered(400, 400, tsumo=True, dealer=True) + numbered(400, 800, han=6, limitTier="haneman")
 
     everything = shipped_drill("everything", hands)
 
@@ -318,28 +381,28 @@ def test_open_hand_han_takes_hands_with_a_yaku_worth_less_open_half_of_them_open
     assert (len(drawn & ids(open_hands)), len(drawn & ids(closed_hands)), len(drawn)) == (500, 500, 1000)
 
 
-def test_big_hands_takes_haneman_and_above_giving_a_fifth_of_the_drill_to_sanbaiman_kazoe_yakuman_and_yakuman():
+def test_big_hands_takes_haneman_and_above_giving_a_fifth_of_the_drill_to_sanbaiman_and_kazoe_yakuman():
     common = numbered(1200, han=6, limitTier="haneman") + numbered(400, 1200, han=8, limitTier="baiman")
-    rare = (numbered(60, 1600, han=11, limitTier="sanbaiman") + numbered(60, 1660, han=13, limitTier="kazoe-yakuman")
-            + numbered(80, 1720, han=13, limitTier="yakuman"))
+    rare = numbered(60, 1600, han=11, limitTier="sanbaiman") + numbered(140, 1660, han=13, limitTier="kazoe-yakuman")
     mangan = numbered(600, 1800, han=5, limitTier="mangan")
 
     big_hands = shipped_drill("big-hands", common + rare + mangan)
 
-    assert (len(big_hands.hand_ids), drawn_ids(big_hands) >= ids(rare), drawn_ids(big_hands) & ids(mangan)) == (
+    assert (len(big_hands.base_ids), drawn_ids(big_hands) >= ids(rare), drawn_ids(big_hands) & ids(mangan)) == (
         1000, True, set())
 
 
 def test_big_hands_short_of_sanbaiman_and_above_says_so_and_makes_up_the_rest_with_haneman_and_baiman():
     # A few thousand haneman, but only 44 hands above baiman.
     common = numbered(4000, han=6, limitTier="haneman")
-    rare = numbered(16, 4000, han=11, limitTier="sanbaiman") + numbered(28, 4016, han=13, limitTier="yakuman")
+    rare = numbered(16, 4000, han=11, limitTier="sanbaiman") + numbered(28, 4016, han=13, limitTier="kazoe-yakuman")
+    yakuman = numbered(100, 4044, han=13, limitTier="yakuman")
 
-    big_hands = shipped_drill("big-hands", common + rare)
+    big_hands = shipped_drill("big-hands", common + rare + yakuman)
 
-    assert (len(big_hands.hand_ids), big_hands.short_by, drawn_ids(big_hands) >= ids(rare)) == (1000, 0, True)
+    assert (len(big_hands.base_ids), big_hands.short_by, drawn_ids(big_hands) >= ids(rare)) == (1000, 0, True)
     assert big_hands.shortfalls == [
-        Shortfall(part="limitTier = sanbaiman/kazoe-yakuman/yakuman", wanted=200, found=44)]
+        Shortfall(part="limitTier = sanbaiman/kazoe-yakuman", wanted=200, found=44)]
 
 
 def test_tsumo_payments_takes_tsumo_hands_dealer_and_non_dealer_some_with_honba():

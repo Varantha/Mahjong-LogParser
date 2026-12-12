@@ -177,5 +177,5 @@ def _export(args) -> None:
         parts = "; ".join(f"{short.part}: {short.found} of {short.wanted}"
                           for short in drill.shortfalls if not (drill.short_by and short.wanted == drill.target))
         how_short = f"{drill.short_by} short" if drill.short_by else "made up from its other parts"
-        print(f"  {drill.key}: {len(drill.hand_ids)} of {drill.target} hands, {how_short}"
+        print(f"  {drill.key}: {len(drill.base_ids)} of {drill.target} hands, {how_short}"
               + (f" ({parts})" if parts else ""))

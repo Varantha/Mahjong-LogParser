@@ -26,6 +26,15 @@
 # more often than in real games. The rest is drawn from the whole pool.
 # A share that the hand store leaves short is made up from the other shares' pool hands;
 # only a drill whose whole pool is short falls short.
+#
+# A drill's target is its base, and no part of the base ever takes a hand with a yakuman:
+# kazoe yakuman (13 han or more and no yakuman) is not one, so it can be in the base. A drill
+# may add yakuman extras on top of its target, a list of { count = ..., where = { conditions } }.
+# Each draws that many hands (count is hands, not a share) from the yakuman hands that meet
+# `where`; the drill's pool does not apply to them. An extra the hand store cannot fill is
+# reported and not made up from the base.
+#
+#   yakuman = [{ count = 30, where = { yaku = "suuankou" } }, { count = 20, where = { tsumo = true } }]
 
 # Random hands at their real-game frequency. Skill: general scoring.
 [[drill]]
@@ -94,15 +103,16 @@ quotas = [
   { share = 0.5, where = { open = false } },
 ]
 
-# Haneman and above. Sanbaiman, kazoe yakuman and yakuman are about 1 in 100 of these
-# hands in real games; here they make up a fifth of the drill. They are about 1 in 1,200
-# of all hands, so this drill needs the logs of many more games than most.
+# Haneman and above, and a hundred yakuman hands on top. Sanbaiman and kazoe yakuman are
+# about 1 in 100 of these hands in real games; here they make up a fifth of the drill. They
+# are about 1 in 1,200 of all hands, so this drill needs the logs of many more games than most.
 # Skill: han counting for big hands, limit tiers.
 [[drill]]
 key = "big-hands"
 target = 1000
-pool = { limitTier = ["haneman", "baiman", "sanbaiman", "kazoe-yakuman", "yakuman"] }
-quotas = [{ share = 0.2, where = { limitTier = ["sanbaiman", "kazoe-yakuman", "yakuman"] } }]
+pool = { limitTier = ["haneman", "baiman", "sanbaiman", "kazoe-yakuman"] }
+quotas = [{ share = 0.2, where = { limitTier = ["sanbaiman", "kazoe-yakuman"] } }]
+yakuman = [{ count = 100, where = {} }]
 
 # Tsumo hands, dealer and non-dealer, at their real-game frequency: about 3 in 10 are
 # the dealer's and about a third have honba. Skill: scoring a tsumo and splitting its payments.

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from logparser.drills import Conditions, Drill, Quota
+from logparser.drills import Conditions, Drill, Quota, YakumanExtra
 from logparser.export import HandStoreOutOfDate, export_bundle
 from logparser.hand_store import HandStore
 from logparser.ingest import ingest
@@ -255,7 +255,9 @@ def test_the_manifest_counts_the_hands_at_each_limit_tier_listing_every_tier(tmp
     ))
     with HandStore(tmp_path / "hand-store.sqlite") as hands:
         ingest(logs, hands)
-        manifest = export_bundle(hands, tmp_path / "bundle", EVERYTHING, built_at=BUILT_AT).manifest
+        # A drill's base takes no yakuman, so it has one as an extra.
+        everything = [Drill(key="everything", target=500, yakuman=(YakumanExtra(count=1, where=Conditions()),))]
+        manifest = export_bundle(hands, tmp_path / "bundle", everything, built_at=BUILT_AT).manifest
 
     assert manifest["counts"]["limitTiers"] == {
         "none": 1, "mangan": 1, "haneman": 0, "baiman": 0, "sanbaiman": 0, "kazoe-yakuman": 0, "yakuman": 1}
