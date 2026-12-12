@@ -15,14 +15,20 @@ import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from fractions import Fraction
+from functools import cache
 from pathlib import Path
 
 from logparser.plain_values import PLAIN_VALUE_NAMES
-from logparser.tags import TAGS
+from logparser.recalculation import points
+from logparser.tags import TAGS, YAKU_LOSING_A_HAN_WHEN_OPEN
 
 CATALOGUE_PATH = Path(__file__).with_name("drills.toml")
 TAGS_CONDITION = "tags"  # the name of a condition on a hand's tags
-CONDITION_NAMES = frozenset({*PLAIN_VALUE_NAMES, TAGS_CONDITION})
+# A condition on a fact the engine works out of a hand for selection only. It is no tag, so it is not in the
+# bundle: the hand holds a yaku worth 1 han less when open, and being open or closed instead would change
+# the hand's points.
+KUISAGARI_CHANGES_POINTS = "kuisagariChangesPoints"
+CONDITION_NAMES = frozenset({*PLAIN_VALUE_NAMES, TAGS_CONDITION, KUISAGARI_CHANGES_POINTS})
 YAKUMAN_TIER = "yakuman"  # the limit tier of a hand with a yakuman; a kazoe yakuman has a tier of its own
 DRILL_FIELDS = frozenset({"key", "target", "pool", "quotas", "split", "yakuman"})
 QUOTA_FIELDS = frozenset({"share", "where"})
@@ -55,8 +61,26 @@ class Conditions:
 
 
 def _condition_values(hand: dict) -> dict:
-    """What conditions read of a hand record: each plain value, and its tags, by name."""
-    return {**hand["plainValues"], TAGS_CONDITION: hand["tags"]}
+    """What conditions read of a hand record: each plain value, its tags, and the facts worked out of it for
+    selection only, by name."""
+    plain = hand["plainValues"]
+    return {**plain, TAGS_CONDITION: hand["tags"], KUISAGARI_CHANGES_POINTS: _kuisagari_changes_points(plain)}
+
+
+def _kuisagari_changes_points(plain: dict) -> bool:
+    """The hand holds `lost` yaku worth 1 han less when open, and scored the other way, open if it is closed
+    or closed if it is open, with that many han more or fewer, it would be worth other points."""
+    lost = len(YAKU_LOSING_A_HAN_WHEN_OPEN.intersection(plain["yaku"]))
+    if not lost:
+        return False
+    other_han = max(plain["han"] + lost if plain["open"] else plain["han"] - lost, 1)
+    return _points(other_han, plain["fu"], plain["dealer"], plain["tsumo"]) != _points(
+        plain["han"], plain["fu"], plain["dealer"], plain["tsumo"])
+
+
+@cache
+def _points(han: int, fu: int, dealer: bool, tsumo: bool) -> int:
+    return points(han=han, fu=fu, dealer=dealer, tsumo=tsumo)
 
 
 def _listed(wanted) -> list:

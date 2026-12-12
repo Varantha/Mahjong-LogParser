@@ -21,6 +21,11 @@
 #   pool = { limitTier = ["sanbaiman", "yakuman"] }
 #   pool = { tags = "kuisagari" }
 #
+# One more condition is worked out for the drill alone and is no tag, so it is not in the
+# bundle: kuisagariChangesPoints = true takes the hands that hold a yaku worth 1 han less
+# when open, and that would pay other points if they were open when they are closed, or
+# closed when they are open.
+#
 # A drill may also keep quotas, a list of { share = ..., where = { conditions } }: each
 # keeps its share of the drill for the pool hands that also meet `where`, so they turn up
 # more often than in real games. The rest is drawn from the whole pool.

@@ -256,6 +256,29 @@ def test_the_pool_does_not_apply_to_yakuman_extras(tmp_path):
     assert payments.yakuman_ids == [ron_yakuman["id"]]
 
 
+def test_a_condition_on_kuisagari_changing_the_points_takes_hands_whose_open_or_closed_value_changes_what_they_pay(tmp_path):
+    [drill] = catalogue(tmp_path, """
+        [[drill]]
+        key = "open-hand-han"
+        target = 500
+        pool = { kuisagariChangesPoints = true }
+    """)
+    # 2 han 30 fu open pays 2000, and 3 han closed 3900.
+    open_honitsu = hand(1, han=2, fu=30, open=True, yaku=["honitsu"], callTypes=["pon"])
+    # 4 han 40 fu is mangan, and so is 5 han: the open or closed value makes no difference to what it pays.
+    open_mangan = hand(2, han=4, fu=40, limitTier="mangan", open=True, yaku=["honitsu"], callTypes=["pon"])
+    # 6 han closed is haneman, and open 5 han mangan.
+    closed_chinitsu = hand(3, han=6, fu=30, limitTier="haneman", yaku=["riichi", "chinitsu"])
+    # Two such yaku lose 2 han: the closed 4 han 30 fu pays 7700 and open at 2 han only 2000.
+    closed_two = hand(4, han=4, fu=30, yaku=["riichi", "honitsu", "chanta"])
+    # No such yaku at all.
+    tanyao = hand(5, han=2, fu=30, yaku=["riichi", "tanyao"])
+
+    [open_hand_han] = draw_drills([drill], [open_honitsu, open_mangan, closed_chinitsu, closed_two, tanyao])
+
+    assert drawn_ids(open_hand_han) == ids([open_honitsu, closed_chinitsu, closed_two])
+
+
 SPLIT = """
     [[drill]]
     key = "ron-payments"
