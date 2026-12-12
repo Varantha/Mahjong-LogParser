@@ -21,20 +21,12 @@
 #   pool = { limitTier = ["sanbaiman", "yakuman"] }
 #   pool = { tags = "kuisagari" }
 #
-# A drill may also mix its pool in one of two ways:
-#   trap        conditions for the pool hands with the trap. A share of the drill
-#   lookalikes  goes to lookalikes, pool hands without the trap, so the drill doesn't
-#               give the answer away: 0.5 (about half) unless `lookalikes` says
-#               otherwise. A tag that gives the answer away (open-pinfu-shape,
-#               fu-mangan) never gets a drill of its own: it can only be a trap, and
-#               its drill mixes in lookalikes.
-#   quotas      a list of { share = ..., where = { conditions } }: each keeps its share
-#               of the drill for the pool hands that also meet `where`, so they turn up
-#               more often than in real games. The rest is drawn from the whole pool.
-# Each share (the trap hands, the lookalikes, each quota and the rest) draws on older
-# years on its own. A share that every year together leaves short is made up from the
-# other shares' pool hands, newest year first; only a drill whose whole pool is short
-# falls short.
+# A drill may also keep quotas, a list of { share = ..., where = { conditions } }: each
+# keeps its share of the drill for the pool hands that also meet `where`, so they turn up
+# more often than in real games. The rest is drawn from the whole pool.
+# Each share (each quota and the rest) draws on older years on its own. A share that every
+# year together leaves short is made up from the other shares' pool hands, newest year
+# first; only a drill whose whole pool is short falls short.
 
 # Random hands at their real-game frequency. Skill: general scoring.
 [[drill]]
@@ -73,34 +65,35 @@ key = "high-fu"
 target = 1000
 pool = { tags = "high-fu" }
 
-# Open hands with 4 han or fewer. About half have the open pinfu shape: raw fu 20, scored
-# as 30. That tag gives the fu away, so the rest are open lookalikes with other raw fu.
+# Open hands with 4 han or fewer, half of them with raw fu 20, which Tenhou scores as 30.
 # Skill: open hands with 20 fu round up to 30.
 [[drill]]
 key = "open-hand-fu"
 target = 1000
 pool = { open = true, han = [1, 2, 3, 4] }
-trap = { tags = "open-pinfu-shape" }
-lookalikes = 0.5
+quotas = [{ share = 0.5, where = { rawFu = 20 } }]
 
-# Hands with 3 or 4 han. About half reach mangan because of their fu (3 han with 70 fu or
-# more, 4 han with 40 or more). That tag gives the points away, so the rest are lookalikes
-# that stay below mangan. Skill: when fu push 3-4 han to mangan.
+# Hands with 3 or 4 han. Half reach mangan because of their fu (3 han with 70 fu or more,
+# 4 han with 40 or more); the rest are drawn at random. Skill: when fu push 3-4 han to mangan.
 [[drill]]
 key = "mangan-or-not"
 target = 1000
 pool = { han = [3, 4] }
-trap = { tags = "fu-mangan" }
-lookalikes = 0.5
+quotas = [
+  { share = 0.25, where = { han = 3, fu = [70, 80, 90, 100, 110] } },
+  { share = 0.25, where = { han = 4, fu = [40, 50, 60, 70, 80, 90, 100, 110] } },
+]
 
-# Hands with a yaku worth 1 han less when open; the closed ones are the lookalikes.
+# Hands with a yaku worth 1 han less when open, half of them open and half closed.
 # Skill: the han lost when the hand is open.
 [[drill]]
 key = "open-hand-han"
 target = 1000
 pool = { yaku = ["sanshoku-doujun", "ittsu", "chanta", "junchan", "honitsu", "chinitsu"] }
-trap = { open = true }
-lookalikes = 0.5
+quotas = [
+  { share = 0.5, where = { open = true } },
+  { share = 0.5, where = { open = false } },
+]
 
 # Haneman and above. Sanbaiman, kazoe yakuman and yakuman are about 1 in 100 of these
 # hands in real games; here they make up a fifth of the drill. They are about 1 in 1,200

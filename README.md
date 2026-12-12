@@ -132,8 +132,7 @@ The drill catalogue is configuration: adding or retuning a drill means editing [
 
 - its **pool**, the hands it may take, as conditions on plain values and tags (`pool = { tsumo = true }`, `pool = { limitTier = ["sanbaiman", "yakuman"] }`, `pool = { tags = "kuisagari" }`). With no pool it takes any hand, at real-game frequency.
 - its **target**, how many hands it aims for.
-- optionally a **trap**, with a share of **lookalikes** (about half unless set): pool hands without the trap, so the drill doesn't give the answer away. A tag that gives the answer away, `open-pinfu-shape` (the fu) or `fu-mangan` (the points), can only be a trap, in a drill with lookalikes; export refuses a catalogue that uses it any other way.
-- or optionally **quotas**, shares of the drill kept for rarer pool hands so they appear more often than in real games.
+- optionally **quotas**, shares of the drill kept for rarer pool hands so they appear more often than in real games.
 
 The catalogue holds every drill in the drill table, each aiming for 1,000 hands:
 
@@ -143,9 +142,9 @@ The catalogue holds every drill in the drill table, each aiming for 1,000 hands:
 | `fu-rounding-edge` | `knife-edge-fu` | |
 | `tricky-waits` | `regrouped-sets`, `triplet-or-sequence`, `hidden-wait-fu` or `pinfu-beats-wait-fu` | A fifth `pinfu-beats-wait-fu`, a fifth `regrouped-sets` or `triplet-or-sequence`, three fifths `hidden-wait-fu` |
 | `high-fu` | `high-fu` | |
-| `open-hand-fu` | Open hands with 1–4 han | About half `open-pinfu-shape`, half lookalikes |
-| `mangan-or-not` | Hands with 3–4 han | About half `fu-mangan`, half lookalikes |
-| `open-hand-han` | Hands with sanshoku, ittsu, chanta, junchan, honitsu or chinitsu | About half open, half closed lookalikes |
+| `open-hand-fu` | Open hands with 1–4 han | Half raw fu 20 |
+| `mangan-or-not` | Hands with 3–4 han | Half reach mangan by fu |
+| `open-hand-han` | Hands with sanshoku, ittsu, chanta, junchan, honitsu or chinitsu | Half open, half closed |
 | `big-hands` | Haneman and above | A fifth sanbaiman, kazoe yakuman or yakuman |
 | `tsumo-payments` | Tsumo hands | |
 | `ron-payments` | Ron hands | |

@@ -162,165 +162,71 @@ def test_a_drill_the_hand_store_can_fill_falls_short_by_nothing(tmp_path):
     assert everything.short_by == 0
 
 
-def test_lookalikes_from_the_same_pool_without_the_trap_make_up_their_share_of_the_drill(tmp_path):
-    drills = catalogue(tmp_path, """
-        [[drill]]
-        key = "open-hand-han"
-        target = 4
-        pool = { yaku = ["ittsu", "honitsu"] }
-        trap = { open = true }
-        lookalikes = 0.25
-    """)
-    open_ittsu = [hand(number, yaku=["ittsu"], open=True, callTypes=["chi"]) for number in range(5)]
-    closed_ittsu = [hand(number, yaku=["riichi", "ittsu"]) for number in range(5, 10)]
-    open_tanyao = [hand(number, yaku=["tanyao"], open=True, callTypes=["pon"]) for number in range(10, 15)]
-
-    [open_hand_han] = draw_drills(drills, open_ittsu + closed_ittsu + open_tanyao)
-
-    drawn = drawn_ids(open_hand_han)
-    assert (len(drawn & ids(open_ittsu)), len(drawn & ids(closed_ittsu)), len(drawn)) == (3, 1, 4)
-
-
-def test_lookalikes_make_up_about_half_a_drill_unless_the_catalogue_says_otherwise_and_a_tag_can_be_the_trap(tmp_path):
-    drills = catalogue(tmp_path, """
-        [[drill]]
-        key = "kuisagari"
-        target = 4
-        pool = { open = true }
-        trap = { tags = "kuisagari" }
-    """)
-    trap_hands = [hand(number, yaku=["honitsu"], open=True, tags=["kuisagari"]) for number in range(5)]
-    lookalikes = [hand(number, yaku=["haku"], open=True) for number in range(5, 10)]
-
-    [kuisagari] = draw_drills(drills, trap_hands + lookalikes)
-
-    assert (len(drawn_ids(kuisagari) & ids(trap_hands)), len(drawn_ids(kuisagari) & ids(lookalikes))) == (2, 2)
-
-
-KUISAGARI = """
-    [[drill]]
-    key = "kuisagari"
-    target = 6
-    pool = { open = true }
-    trap = { tags = "kuisagari" }
-"""
-
-
-def test_a_drill_short_of_trap_hands_is_made_up_with_lookalikes_and_says_which_part_fell_short(tmp_path):
-    trap_hand = hand(1, yaku=["honitsu"], open=True, tags=["kuisagari"])
-    lookalikes = [hand(number, yaku=["haku"], open=True) for number in range(2, 10)]
-
-    [kuisagari] = draw_drills(catalogue(tmp_path, KUISAGARI), [trap_hand, *lookalikes])
-
-    assert (len(kuisagari.hand_ids), kuisagari.short_by, trap_hand["id"] in kuisagari.hand_ids) == (6, 0, True)
-    assert kuisagari.shortfalls == [Shortfall(part="trap hands", wanted=3, found=1)]
-
-
-def test_a_drill_short_of_lookalikes_is_made_up_with_trap_hands(tmp_path):
-    trap_hands = [hand(number, yaku=["honitsu"], open=True, tags=["kuisagari"]) for number in range(8)]
-    lookalike = hand(8, yaku=["haku"], open=True)
-
-    [kuisagari] = draw_drills(catalogue(tmp_path, KUISAGARI), [*trap_hands, lookalike])
-
-    assert (len(drawn_ids(kuisagari) & ids(trap_hands)), lookalike["id"] in kuisagari.hand_ids) == (5, True)
-    assert kuisagari.shortfalls == [Shortfall(part="lookalikes", wanted=3, found=1)]
-
-
-def test_a_drill_made_up_from_its_other_parts_draws_them_on_the_newest_year_first(tmp_path):
-    trap_hand = hand(1, year=2024, yaku=["honitsu"], open=True, tags=["kuisagari"])
-    lookalikes_2024 = [hand(number, year=2024, yaku=["haku"], open=True) for number in range(2, 7)]
-    lookalikes_2023 = [hand(number, year=2023, yaku=["haku"], open=True) for number in range(7, 12)]
-
-    [kuisagari] = draw_drills(catalogue(tmp_path, KUISAGARI), [trap_hand, *lookalikes_2024, *lookalikes_2023])
-
-    assert (len(kuisagari.hand_ids), drawn_ids(kuisagari) & ids(lookalikes_2023)) == (6, set())
-
-
-def test_a_drill_whose_whole_pool_is_short_takes_every_pool_hand_and_says_which_parts_fell_short(tmp_path):
-    trap_hand = hand(1, yaku=["honitsu"], open=True, tags=["kuisagari"])
-    lookalikes = [hand(2, yaku=["haku"], open=True), hand(3, yaku=["haku"], open=True)]
-    closed = hand(4)
-
-    [kuisagari] = draw_drills(catalogue(tmp_path, KUISAGARI), [trap_hand, *lookalikes, closed])
-
-    assert (drawn_ids(kuisagari), kuisagari.short_by) == (ids([trap_hand, *lookalikes]), 3)
-    assert kuisagari.shortfalls == [Shortfall(part="trap hands", wanted=3, found=1),
-                                    Shortfall(part="lookalikes", wanted=3, found=2)]
-
-
 BIG_HANDS = """
     [[drill]]
     key = "big-hands"
     target = 4
-    pool = { limitTier = ["haneman", "yakuman"] }
-    quotas = [{ share = 0.5, where = { limitTier = "yakuman" } }]
+    pool = { limitTier = ["haneman", "sanbaiman"] }
+    quotas = [{ share = 0.5, where = { limitTier = "sanbaiman" } }]
 """
 
 
 def test_a_quota_gives_its_share_of_a_drill_to_pool_hands_that_are_rarer_in_real_games(tmp_path):
     haneman = [hand(number, han=6, limitTier="haneman") for number in range(40)]
-    yakuman = [hand(number, han=13, limitTier="yakuman") for number in range(40, 42)]
+    sanbaiman = [hand(number, han=11, limitTier="sanbaiman") for number in range(40, 42)]
     mangan = [hand(number, han=5, limitTier="mangan") for number in range(42, 50)]
 
-    [big_hands] = draw_drills(catalogue(tmp_path, BIG_HANDS), haneman + yakuman + mangan)
+    [big_hands] = draw_drills(catalogue(tmp_path, BIG_HANDS), haneman + sanbaiman + mangan)
 
-    assert (len(big_hands.hand_ids), drawn_ids(big_hands) >= ids(yakuman)) == (4, True)
-    assert drawn_ids(big_hands) <= ids(haneman + yakuman)
+    assert (len(big_hands.hand_ids), drawn_ids(big_hands) >= ids(sanbaiman)) == (4, True)
+    assert drawn_ids(big_hands) <= ids(haneman + sanbaiman)
 
 
 def test_a_short_quota_reaches_back_through_the_years_while_the_rest_of_the_drill_stays_in_the_newest(tmp_path):
     haneman_2024 = [hand(number, year=2024, han=6, limitTier="haneman") for number in range(10)]
-    yakuman_2023 = [hand(number, year=2023, han=13, limitTier="yakuman") for number in range(10, 12)]
+    sanbaiman_2023 = [hand(number, year=2023, han=11, limitTier="sanbaiman") for number in range(10, 12)]
     haneman_2022 = [hand(number, year=2022, han=6, limitTier="haneman") for number in range(12, 20)]
 
-    [big_hands] = draw_drills(catalogue(tmp_path, BIG_HANDS), haneman_2024 + yakuman_2023 + haneman_2022)
+    [big_hands] = draw_drills(catalogue(tmp_path, BIG_HANDS), haneman_2024 + sanbaiman_2023 + haneman_2022)
 
     assert (len(drawn_ids(big_hands) & ids(haneman_2024)), drawn_ids(big_hands) & ids(haneman_2022)) == (2, set())
-    assert drawn_ids(big_hands) >= ids(yakuman_2023)
+    assert drawn_ids(big_hands) >= ids(sanbaiman_2023)
 
 
 def test_a_quota_the_hand_store_cannot_fill_is_made_up_from_the_rest_of_the_pool(tmp_path):
     haneman = [hand(number, han=6, limitTier="haneman") for number in range(10)]
-    yakuman = hand(10, han=13, limitTier="yakuman")
+    sanbaiman = hand(10, han=11, limitTier="sanbaiman")
 
-    [big_hands] = draw_drills(catalogue(tmp_path, BIG_HANDS), [*haneman, yakuman])
+    [big_hands] = draw_drills(catalogue(tmp_path, BIG_HANDS), [*haneman, sanbaiman])
 
-    assert (len(big_hands.hand_ids), big_hands.short_by, yakuman["id"] in big_hands.hand_ids) == (4, 0, True)
-    assert big_hands.shortfalls == [Shortfall(part="limitTier = yakuman", wanted=2, found=1)]
+    assert (len(big_hands.hand_ids), big_hands.short_by, sanbaiman["id"] in big_hands.hand_ids) == (4, 0, True)
+    assert big_hands.shortfalls == [Shortfall(part="limitTier = sanbaiman", wanted=2, found=1)]
 
 
 @pytest.mark.parametrize("entry, problem", [
     ('pool = { limittier = "yakuman" }', "limittier"),
     ('quotas = [{ share = 0.5, where = { dealr = true } }]', "dealr"),
-    ('trap = { tags = "no-such-tag" }', "no-such-tag"),
-    ('pool = { open = true }\nlookalike = 0.3', "lookalike"),
+    ('pool = { tags = "no-such-tag" }', "no-such-tag"),
     ('quotas = [{ share = 0.5, were = { dealer = true } }]', "were"),
-    ('trap = { open = true }\nlookalikes = 1.5', "lookalikes"),
-    ('lookalikes = 0.5', "lookalikes"),
     ('quotas = [{ share = 0.6, where = { dealer = true } }, { share = 0.6, where = { honba = 1 } }]', "quotas"),
-    ('trap = { open = true }\nquotas = [{ share = 0.5, where = { dealer = true } }]', "quotas"),
-    # A tag that gives the answer away never gets a drill of its own: it can only be a trap, with lookalikes.
-    ('pool = { tags = "fu-mangan" }', "fu-mangan gives the answer away"),
-    ('pool = { open = true }\nquotas = [{ share = 0.5, where = { tags = ["kuisagari", "open-pinfu-shape"] } }]',
-     "open-pinfu-shape gives the answer away"),
-    ('pool = { han = [3, 4] }\ntrap = { tags = "fu-mangan" }\nlookalikes = 0', "fu-mangan gives the answer away"),
 ])
 def test_a_drill_the_engine_cannot_follow_is_refused_naming_the_drill_and_the_problem(tmp_path, entry, problem):
     with pytest.raises(CatalogueError, match=f"'payments'.*{problem}"):
         catalogue(tmp_path, f'[[drill]]\nkey = "payments"\ntarget = 500\n{entry}\n')
 
 
-def test_a_tag_that_gives_the_answer_away_can_be_the_trap_of_a_drill_that_mixes_in_lookalikes(tmp_path):
-    [drill] = catalogue(tmp_path, """
+def test_a_tag_that_names_the_answer_of_a_hand_is_an_ordinary_condition(tmp_path):
+    drills = catalogue(tmp_path, """
         [[drill]]
-        key = "mangan-or-not"
+        key = "open-hand-fu"
         target = 500
-        pool = { han = [3, 4] }
-        trap = { tags = "fu-mangan" }
-        lookalikes = 0.3
+        pool = { tags = ["open-pinfu-shape", "fu-mangan"] }
     """)
+    open_pinfu, other = hand(1, open=True, tags=["open-pinfu-shape"]), hand(2)
 
-    assert (drill.trap.wanted, drill.lookalikes) == ({"tags": "fu-mangan"}, 0.3)
+    [open_hand_fu] = draw_drills(drills, [open_pinfu, other])
+
+    assert drawn_ids(open_hand_fu) == {open_pinfu["id"]}
 
 
 def test_a_catalogue_with_two_drills_under_one_key_is_refused(tmp_path):
@@ -380,33 +286,33 @@ def test_everything_draws_1000_hands_of_every_kind():
     assert len(everything.hand_ids) == 1000 and everything.short_by == 0
 
 
-def test_open_hand_fu_takes_open_hands_up_to_4_han_half_of_them_with_the_open_pinfu_shape():
-    open_pinfu_shape = (numbered(400, han=1, rawFu=20, open=True, tags=["open-pinfu-shape"])
-                        + numbered(400, 400, han=4, rawFu=20, open=True, tags=["open-pinfu-shape"]))
-    lookalikes = numbered(400, 800, han=2, rawFu=24, open=True) + numbered(400, 1200, han=3, rawFu=32, open=True)
-    # Raw fu 20 is only a trap below mangan, and a closed hand at 20 fu is pinfu tsumo.
-    other_hands = (numbered(400, 1600, han=5, rawFu=20, limitTier="mangan", open=True, tags=["open-pinfu-shape"])
+def test_open_hand_fu_takes_open_hands_up_to_4_han_at_least_half_of_them_with_raw_fu_20():
+    raw_fu_20 = (numbered(400, han=1, rawFu=20, open=True, tags=["open-pinfu-shape"])
+                 + numbered(400, 400, han=4, rawFu=20, open=True, tags=["open-pinfu-shape"]))
+    other_raw_fu = numbered(400, 800, han=2, rawFu=24, open=True) + numbered(400, 1200, han=3, rawFu=32, open=True)
+    # Raw fu 20 is only a lesson below mangan, and a closed hand at 20 fu is pinfu tsumo.
+    other_hands = (numbered(400, 1600, han=5, rawFu=20, limitTier="mangan", open=True)
                    + numbered(400, 2000, han=2, fu=20, rawFu=20, tsumo=True, yaku=["menzen-tsumo", "pinfu"]))
 
-    open_hand_fu = shipped_drill("open-hand-fu", open_pinfu_shape + lookalikes + other_hands)
+    open_hand_fu = shipped_drill("open-hand-fu", raw_fu_20 + other_raw_fu + other_hands)
 
     drawn = drawn_ids(open_hand_fu)
-    assert (len(drawn & ids(open_pinfu_shape)), len(drawn & ids(lookalikes)), len(drawn)) == (500, 500, 1000)
+    assert (len(drawn & ids(raw_fu_20)) >= 500, drawn <= ids(raw_fu_20 + other_raw_fu), len(drawn)) == (True, True, 1000)
 
 
-def test_mangan_or_not_takes_hands_with_3_or_4_han_half_of_them_pushed_to_mangan_by_fu():
-    fu_mangan = (numbered(400, han=3, fu=70, limitTier="mangan", tags=["fu-mangan"])
-                 + numbered(400, 400, han=4, fu=40, limitTier="mangan", tags=["fu-mangan"]))
-    lookalikes = numbered(400, 800, han=3, fu=60) + numbered(400, 1200, han=4, fu=30)
+def test_mangan_or_not_takes_hands_with_3_or_4_han_at_least_half_of_them_pushed_to_mangan_by_fu():
+    fu_mangan = (numbered(400, han=3, fu=70, limitTier="mangan")
+                 + numbered(400, 400, han=4, fu=40, limitTier="mangan"))
+    below_mangan = numbered(400, 800, han=3, fu=60) + numbered(400, 1200, han=4, fu=30)
     other_hands = numbered(400, 1600, han=2, fu=70) + numbered(400, 2000, han=5, fu=40, limitTier="mangan")
 
-    mangan_or_not = shipped_drill("mangan-or-not", fu_mangan + lookalikes + other_hands)
+    mangan_or_not = shipped_drill("mangan-or-not", fu_mangan + below_mangan + other_hands)
 
     drawn = drawn_ids(mangan_or_not)
-    assert (len(drawn & ids(fu_mangan)), len(drawn & ids(lookalikes)), len(drawn)) == (500, 500, 1000)
+    assert (len(drawn & ids(fu_mangan)) >= 500, drawn <= ids(fu_mangan + below_mangan), len(drawn)) == (True, True, 1000)
 
 
-def test_open_hand_han_takes_hands_with_a_yaku_worth_less_open_half_of_them_closed_lookalikes():
+def test_open_hand_han_takes_hands_with_a_yaku_worth_less_open_half_of_them_open_and_half_closed():
     open_hands = (numbered(300, yaku=["honitsu"], open=True) + numbered(300, 300, yaku=["sanshoku-doujun"], open=True)
                   + numbered(100, 600, yaku=["chanta"], open=True) + numbered(100, 700, yaku=["junchan"], open=True))
     closed_hands = (numbered(300, 800, yaku=["riichi", "ittsu"]) + numbered(300, 1100, yaku=["chinitsu"]))

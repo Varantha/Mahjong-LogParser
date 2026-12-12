@@ -2,8 +2,7 @@
 
 The drill catalogue (drills.toml) is configuration, so drills can be added or retuned
 without code changes (see docs/adr/0001). A drill names its pool: the hands it may take,
-described by their plain values and tags. It may mix lookalikes in with its trap hands, or
-keep quotas for rarer pool hands. Each part of a drill draws on the newest year of logs
+described by their plain values and tags. It may keep quotas for rarer pool hands. Each part of a drill draws on the newest year of logs
 first and reaches back only while it is short. A drill is never shrunk to fit: a part that
 every year together leaves short is made up from the drill's other parts, so the drill falls
 short only when its whole pool does.
@@ -17,14 +16,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from logparser.plain_values import PLAIN_VALUE_NAMES
-from logparser.tags import TAGS, TAGS_GIVING_THE_ANSWER_AWAY
+from logparser.tags import TAGS
 
 CATALOGUE_PATH = Path(__file__).with_name("drills.toml")
 TAGS_CONDITION = "tags"  # the name of a condition on a hand's tags
 CONDITION_NAMES = frozenset({*PLAIN_VALUE_NAMES, TAGS_CONDITION})
-# The share of a drill with a trap given to lookalikes, unless the catalogue says otherwise.
-DEFAULT_LOOKALIKE_SHARE = 0.5
-DRILL_FIELDS = frozenset({"key", "target", "pool", "trap", "lookalikes", "quotas"})
+DRILL_FIELDS = frozenset({"key", "target", "pool", "quotas"})
 QUOTA_FIELDS = frozenset({"share", "where"})
 
 
@@ -87,32 +84,20 @@ class Quota:
 
 @dataclass(frozen=True)
 class Drill:
-    """A drill in the catalogue.
-
-    With a trap, `lookalikes` is the share of the drill given to pool hands without the trap, so the
-    drill doesn't give the answer away; the rest of the drill has the trap. Without one, each quota
-    takes its share first and the rest of the drill is drawn from the whole pool.
-    """
+    """A drill in the catalogue. Each quota takes its share first and the rest of the drill is drawn from
+    the whole pool."""
 
     key: str
     target: int
     pool: Conditions = Conditions()
-    trap: Conditions | None = None
-    lookalikes: float = DEFAULT_LOOKALIKE_SHARE
     quotas: tuple[Quota, ...] = ()
 
     def parts(self) -> list[Part]:
-        pool, trap = self.pool, self.trap
-        if trap is None:
-            quotas = [Part(str(quota.where), round(self.target * quota.share),
-                           lambda hand, where=quota.where: pool.met_by(hand) and where.met_by(hand))
-                      for quota in self.quotas]
-            return [*quotas, Part("pool", self.target - sum(quota.wanted for quota in quotas), pool.met_by)]
-        lookalikes = round(self.target * self.lookalikes)
-        return [
-            Part("trap hands", self.target - lookalikes, lambda hand: pool.met_by(hand) and trap.met_by(hand)),
-            Part("lookalikes", lookalikes, lambda hand: pool.met_by(hand) and not trap.met_by(hand)),
-        ]
+        pool = self.pool
+        quotas = [Part(str(quota.where), round(self.target * quota.share),
+                       lambda hand, where=quota.where: pool.met_by(hand) and where.met_by(hand))
+                  for quota in self.quotas]
+        return [*quotas, Part("pool", self.target - sum(quota.wanted for quota in quotas), pool.met_by)]
 
 
 @dataclass(frozen=True)
@@ -158,27 +143,17 @@ def _drill(entry: dict) -> Drill:
     def refuse(problem: str) -> CatalogueError:
         return CatalogueError(f"drill {key!r}: {problem}")
 
-    def check_conditions(where: dict, *, trap: bool = False) -> None:
-        """Refuses a condition on anything but a plain value or tags, and a tag that gives the answer away
-        anywhere but in the trap of a drill that mixes in lookalikes."""
+    def check_conditions(where: dict) -> None:
+        """Refuses a condition on anything but a plain value or tags, and a tag that does not exist."""
         for name in where:
             if name not in CONDITION_NAMES:
                 raise refuse(f"{name} is neither a plain value nor tags")
         tags = _listed(where.get(TAGS_CONDITION, []))
         if unknown_tags := [tag for tag in tags if tag not in TAGS]:
             raise refuse(f"no tag is called {', '.join(unknown_tags)}")
-        if not (trap and lookalikes > 0) and (giveaways := [tag for tag in tags if tag in TAGS_GIVING_THE_ANSWER_AWAY]):
-            raise refuse(f"{giveaways[0]} gives the answer away, so it can only be a trap, with lookalikes")
 
     if unknown := sorted(set(entry) - DRILL_FIELDS):
         raise refuse(f"unknown field {', '.join(unknown)}")
-    if "lookalikes" in entry and "trap" not in entry:
-        raise refuse("lookalikes are only mixed into a drill with a trap")
-    if "trap" in entry and "quotas" in entry:
-        raise refuse("a drill with a trap shares itself with lookalikes, so it cannot have quotas")
-    lookalikes = entry.get("lookalikes", DEFAULT_LOOKALIKE_SHARE)
-    if not 0 <= lookalikes <= 1:
-        raise refuse("lookalikes must be a share of the drill, from 0 to 1")
     quotas = entry.get("quotas", [])
     for quota in quotas:
         if unknown := sorted(set(quota) - QUOTA_FIELDS):
@@ -186,16 +161,12 @@ def _drill(entry: dict) -> Drill:
         check_conditions(quota["where"])
     if not all(0 <= quota["share"] for quota in quotas) or sum(quota["share"] for quota in quotas) > 1:
         raise refuse("each of the quotas must have a share from 0 to 1, together no more than the whole drill")
-    pool, trap = entry.get("pool", {}), entry.get("trap")
+    pool = entry.get("pool", {})
     check_conditions(pool)
-    if trap is not None:
-        check_conditions(trap, trap=True)
     return Drill(
         key=key,
         target=entry["target"],
         pool=Conditions(pool),
-        trap=None if trap is None else Conditions(trap),
-        lookalikes=lookalikes,
         quotas=tuple(Quota(quota["share"], Conditions(quota["where"])) for quota in quotas),
     )
 
