@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cache
+from operator import itemgetter
 from pathlib import Path
 
 from logparser.plain_values import PLAIN_VALUE_NAMES
@@ -64,7 +65,9 @@ def _condition_values(hand: dict) -> dict:
     """What conditions read of a hand record: each plain value, its tags, and the facts worked out of it for
     selection only, by name."""
     plain = hand["plainValues"]
-    return {**plain, TAGS_CONDITION: hand["tags"], KUISAGARI_CHANGES_POINTS: _kuisagari_changes_points(plain)}
+    # The values that hold several are tuples, so hands that read alike can be grouped by what they read.
+    return {**plain, "yaku": tuple(plain["yaku"]), "callTypes": tuple(plain["callTypes"]),
+            TAGS_CONDITION: tuple(hand["tags"]), KUISAGARI_CHANGES_POINTS: _kuisagari_changes_points(plain)}
 
 
 def _kuisagari_changes_points(plain: dict) -> bool:
@@ -89,7 +92,7 @@ def _listed(wanted) -> list:
 
 def _holds(value, wanted) -> bool:
     wanted = _listed(wanted)
-    if isinstance(value, list):
+    if isinstance(value, tuple):
         return any(held in wanted for held in value)
     return value in wanted
 
@@ -150,6 +153,13 @@ class Drill:
     quotas: tuple[Quota, ...] = ()
     split: Split | None = None
     yakuman: tuple[YakumanExtra, ...] = ()
+
+    def condition_names(self) -> list[str]:
+        """The names of the conditions the drill reads of a hand, besides the limit tier every drill reads."""
+        wheres = [self.pool, *(quota.where for quota in self.quotas), *(extra.where for extra in self.yakuman)]
+        if self.split is not None:
+            wheres.append(self.split.where)
+        return sorted({"limitTier", *(name for where in wheres for name in where.wanted)})
 
     def takes_base(self, hand: dict) -> bool:
         """Whether a hand, given as its condition values, may be in the base of the drill."""
@@ -297,33 +307,49 @@ def draw_drills(catalogue: list[Drill], hands: Iterable[dict], *, seed: int = 0)
     """Draws each part of each drill at random from the hands it may take. Each drill has its own random
     draw, seeded by `seed` and its key, so adding a drill to the catalogue never changes another's hands."""
     # Only a hand's ID and what its conditions read matter to a drill, so whole hand records aren't kept.
-    hands = [(hand["id"], _condition_values(hand)) for hand in hands]
-    drawn = []
-    for drill in catalogue:
-        rng = random.Random(f"{seed}/{drill.key}")
-        base, extras, shortfalls = [], [], []
-        for part in drill.parts():
-            taken = _take(part.wanted, part.takes, hands, base, rng)
-            base += taken
-            if len(taken) < part.wanted:
-                shortfalls.append(Shortfall(part.name, part.wanted, len(taken)))
-        # Together the parts take the whole pool, so the pool hands left are the other parts' hands.
-        base += _take(drill.target - len(base), drill.takes_base, hands, base, rng)
-        for part in drill.yakuman_parts():
-            taken = _take(part.wanted, part.takes, hands, extras, rng)
-            extras += taken
-            if len(taken) < part.wanted:
-                shortfalls.append(Shortfall(part.name, part.wanted, len(taken)))
-        drawn.append(DrawnDrill(drill.key, drill.target, sorted(base), sorted(extras), shortfalls))
-    return drawn
+    hands = sorted(((hand["id"], _condition_values(hand)) for hand in hands), key=itemgetter(0))
+    return [_draw(drill, hands, seed) for drill in catalogue]
 
 
-def _take(wanted: int, takes: Callable[[dict], bool], hands: list[tuple[str, dict]], taken_already: list[str],
+def _draw(drill: Drill, hands: list[tuple[str, dict]], seed: int) -> DrawnDrill:
+    rng = random.Random(f"{seed}/{drill.key}")
+    groups = _groups(hands, drill.condition_names())
+    base, extras, shortfalls = [], [], []
+    taken = set()
+
+    def draw(wanted: int, takes: Callable[[dict], bool], into: list[str]) -> int:
+        drawn = _take(wanted, takes, groups, taken, rng)
+        into += drawn
+        taken.update(drawn)
+        return len(drawn)
+
+    for part in drill.parts():
+        if (found := draw(part.wanted, part.takes, base)) < part.wanted:
+            shortfalls.append(Shortfall(part.name, part.wanted, found))
+    # Together the parts take the whole pool, so the pool hands left are the other parts' hands.
+    draw(drill.target - len(base), drill.takes_base, base)
+    for part in drill.yakuman_parts():
+        if (found := draw(part.wanted, part.takes, extras)) < part.wanted:
+            shortfalls.append(Shortfall(part.name, part.wanted, found))
+    return DrawnDrill(drill.key, drill.target, sorted(base), sorted(extras), shortfalls)
+
+
+def _groups(hands: list[tuple[str, dict]], names: list[str]) -> list[tuple[dict, list[str]]]:
+    """The hands that read alike to a drill, those with the same value of each of the `names` of conditions
+    the drill reads, as (those values, the IDs of the hands in ID order). A part is then asked once of each
+    group, not of each hand."""
+    read = itemgetter(*names) if len(names) > 1 else (lambda values: (values[names[0]],))
+    by_values = {}
+    for hand_id, values in hands:
+        by_values.setdefault(read(values), []).append(hand_id)
+    return [(dict(zip(names, held)), hand_ids) for held, hand_ids in by_values.items()]
+
+
+def _take(wanted: int, takes: Callable[[dict], bool], groups: list[tuple[dict, list[str]]], taken: set[str],
           rng: random.Random) -> list[str]:
-    """Draws up to `wanted` of the hands, (ID, condition values), that `takes` accepts and the drill hasn't
-    taken already."""
+    """Draws up to `wanted` of the hands in `groups` that `takes` accepts and the drill hasn't `taken` already."""
     if wanted <= 0:
         return []
-    taken_already = set(taken_already)
-    candidates = sorted(hand_id for hand_id, values in hands if hand_id not in taken_already and takes(values))
-    return sorted(candidates if len(candidates) <= wanted else rng.sample(candidates, wanted))
+    candidates = [hand_id for values, hand_ids in groups if takes(values) for hand_id in hand_ids
+                  if hand_id not in taken]
+    return candidates if len(candidates) <= wanted else rng.sample(candidates, wanted)
