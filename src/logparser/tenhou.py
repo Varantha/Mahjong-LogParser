@@ -9,13 +9,15 @@ Every win (AGARI) in a taken game becomes a hand record, a JSON-ready dict:
                        ippatsu, last tile, rinshan, chankan and first draw, worked out from the
                        round's moves (see `logparser.situation`)
     tiles              concealed tiles, calls, winning tile and dora indicators, in mpsz.
-                       Each call is {type, tiles, calledTile, calledFrom}, in the order made.
+                       Each call is {type, tiles, calledTile, calledFrom, string}, in the order made;
+                       `string` is its call string (see `logparser.calls.call_string`).
     answerKey          Tenhou's recorded yaku (contract keys), han, fu, limit tier, points and
                        payments, plus the raw fu and fu breakdown (contract keys) of a hand whose
                        cross-check matched; both are None for any other hand
-    splitFu            the fu of each way of splitting the hand into sets and a pair that has a yaku,
-                       ascending, for a hand whose cross-check matched; None for any other (hand
-                       store only)
+    splits             each way of splitting the hand into sets and a pair that has a yaku, for a
+                       hand whose cross-check matched, as {sets, completed, han, fu, points}: the
+                       sets and the pair, and the one the winning tile completed, in mpsz; None for
+                       any other (hand store only)
     quarantineReasons  one reason code per failed check; empty when verified
     plainValues        the facts drills filter on directly (see `logparser.plain_values`)
     tags               the keys of the hand's tags (see `logparser.tags`)
@@ -25,7 +27,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
-from logparser.calls import Call, decode_call
+from logparser.calls import Call, call_string, decode_call
 from logparser.payments import payments, score_changes
 from logparser.plain_values import plain_values
 from logparser.situation import CALL, DISCARD, DRAW, Move, RoundMoves
@@ -181,7 +183,7 @@ def _situation(round_: _Round, agari: ET.Element, *, winner: int, discarder: int
 
 def _record(hand: WinningHand, answer_key: dict, verification: Verification) -> dict:
     """The parts of a hand record that come from the winning hand and its verification. Only a hand whose
-    cross-check matched has a raw fu, a fu breakdown and the fu of its splits."""
+    cross-check matched has a raw fu, a fu breakdown and its splits."""
     matched = verification.recalculation
     return {
         "situation": hand.situation,
@@ -197,7 +199,7 @@ def _record(hand: WinningHand, answer_key: dict, verification: Verification) -> 
             "rawFu": None if matched is None else matched.raw_fu,
             "fuBreakdown": None if matched is None else matched.fu_breakdown,
         },
-        "splitFu": None if matched is None else matched.split_fu,
+        "splits": None if matched is None else matched.splits,
         "quarantineReasons": verification.reasons,
     }
 
@@ -216,6 +218,7 @@ def _call_record(call: Call) -> dict:
         "tiles": mpsz(call.tiles),
         "calledTile": None if call.called_tile is None else tile(call.called_tile),
         "calledFrom": call.called_from,
+        "string": call_string(call),
     }
 
 

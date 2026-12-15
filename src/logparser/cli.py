@@ -20,7 +20,7 @@ from pathlib import Path
 from logparser.downloader import DEFAULT_INTERVAL, Downloader, DownloadStopped
 from logparser.drills import CATALOGUE_PATH, load_catalogue
 from logparser.dump_import import import_dump
-from logparser.export import DEFAULT_CHUNK_SIZE, export_bundle
+from logparser.export import DEFAULT_CHUNK_SIZE, HandStoreOutOfDate, export_bundle
 from logparser.hand_store import HandStore
 from logparser.ingest import NoLogsToIngest, ingest
 from logparser.log_store import LogStore
@@ -162,17 +162,31 @@ def _ingest(args) -> None:
 
 def _export(args) -> None:
     with HandStore(args.hand_store) as hands:
-        summary = export_bundle(hands, args.bundle, load_catalogue(args.catalogue),
-                                chunk_size=args.chunk_size, seed=args.seed)
+        try:
+            summary = export_bundle(hands, args.bundle, load_catalogue(args.catalogue),
+                                    chunk_size=args.chunk_size, seed=args.seed)
+        except HandStoreOutOfDate as refused:
+            raise SystemExit(f"Export refused: {refused}. Run ingest again, then export.") from refused
     manifest = summary.manifest
     drills = ", ".join(f"{key} {count}" for key, count in manifest["counts"]["drills"].items())
     print(f"Wrote {manifest['counts']['hands']} hands in {len(manifest['chunks'])} chunks to {args.bundle} ({drills})")
     if summary.drills_with_a_short_part:
-        print("Short of hands, even drawing on every year of logs in the hand store:")
+        print("Short of hands in the hand store:")
     for drill in summary.drills_with_a_short_part:
         # A short drill drawn in one part is short by that part alone; otherwise name the parts that ran out.
-        parts = "; ".join(f"{short.part}: {short.found} of {short.wanted}"
+        parts = "; ".join(f"{short.part}{' (extra)' if short.extra else ''}: {short.found} of {short.wanted}"
                           for short in drill.shortfalls if not (drill.short_by and short.wanted == drill.target))
-        how_short = f"{drill.short_by} short" if drill.short_by else "made up from its other parts"
-        print(f"  {drill.key}: {len(drill.hand_ids)} of {drill.target} hands, {how_short}"
+        how_short = _how_short(drill)
+        print(f"  {drill.key}: {len(drill.base_ids)} of {drill.target} hands, {how_short}"
               + (f" ({parts})" if parts else ""))
+
+
+def _how_short(drill) -> str:
+    notes = []
+    if drill.short_by:
+        notes.append(f"{drill.short_by} short")
+    elif any(not short.extra for short in drill.shortfalls):
+        notes.append("made up from its other parts")
+    if any(short.extra for short in drill.shortfalls):
+        notes.append("yakuman extras not made up")
+    return ", ".join(notes)

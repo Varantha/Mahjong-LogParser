@@ -10,7 +10,7 @@ from fake_tenhou import FILE_INDEXES, FakeClock, FakeTenhou
 from logparser.cli import main
 from logparser.hand_store import HandStore
 from logparser.log_store import LogStore
-from tenhou_xml import closed_win, game, init, short_win
+from tenhou_xml import called_win, closed_win, game, init, short_win
 
 LOG_ID = "2024010112gm-00a9-0000-0123abcd"
 
@@ -43,8 +43,25 @@ def test_every_location_can_be_given_on_the_command_line(tmp_path, no_network):
     assert (report_folder / "report.json").is_file()
 
 
+def test_export_refuses_a_hand_store_from_before_call_strings_and_says_to_ingest_again(tmp_path, no_network):
+    (tmp_path / f"{LOG_ID}.xml").write_text(game(init(), called_win()))
+    logs, hands, bundle = tmp_path / "logs", tmp_path / "hands.sqlite", tmp_path / "out"
+    main(["add-logs", "--log-store", str(logs), str(tmp_path / f"{LOG_ID}.xml")])
+    main(["ingest", "--log-store", str(logs), "--hand-store", str(hands), "--reports", str(tmp_path / "reports")])
+    with HandStore(hands) as store:
+        [hand] = store.log_hands(LOG_ID)
+        for call in hand["tiles"]["calls"]:
+            del call["string"]
+        store.replace_log(LOG_ID, [hand])
+
+    with pytest.raises(SystemExit, match="Export refused: .* Run ingest again, then export"):
+        main(["export", "--hand-store", str(hands), "--bundle", str(bundle)])
+
+    assert not bundle.exists()
+
+
 def test_export_says_which_drills_fall_short_by_how_much_and_which_part_of_a_drill_ran_out(tmp_path, capsys):
-    # One verified hand: a closed pinfu ron, so a lookalike in the drills below but not a trap hand.
+    # One verified hand: a closed pinfu ron, so no open hand for the quotas below.
     (tmp_path / f"{LOG_ID}.xml").write_text(game(init(), closed_win()))
     logs, hands, catalogue = tmp_path / "logs", tmp_path / "hands.sqlite", tmp_path / "drills.toml"
     catalogue.write_text("""
@@ -61,24 +78,30 @@ def test_export_says_which_drills_fall_short_by_how_much_and_which_part_of_a_dri
         key = "open-pinfu"
         target = 4
         pool = { yaku = "pinfu" }
-        trap = { open = true }
+        quotas = [{ share = 0.5, where = { open = true } }]
 
         [[drill]]
         key = "made-up"
         target = 1
-        trap = { open = true }
+        quotas = [{ share = 1.0, where = { open = true } }]
+
+        [[drill]]
+        key = "no-yakuman"
+        target = 1
+        yakuman = [{ count = 2, where = { yaku = "daisangen" } }]
     """)
     main(["add-logs", "--log-store", str(logs), str(tmp_path / f"{LOG_ID}.xml")])
     main(["ingest", "--log-store", str(logs), "--hand-store", str(hands), "--reports", str(tmp_path / "reports")])
 
     main(["export", "--hand-store", str(hands), "--bundle", str(tmp_path / "out"), "--catalogue", str(catalogue)])
 
-    assert capsys.readouterr().out.splitlines()[-5:] == [
-        f"Wrote 1 hands in 1 chunks to {tmp_path / 'out'} (everything 1, payments 0, open-pinfu 1, made-up 1)",
-        "Short of hands, even drawing on every year of logs in the hand store:",
+    assert capsys.readouterr().out.splitlines()[-6:] == [
+        f"Wrote 1 hands in 1 chunks to {tmp_path / 'out'} (everything 1, payments 0, open-pinfu 1, made-up 1, no-yakuman 1)",
+        "Short of hands in the hand store:",
         "  payments: 0 of 3 hands, 3 short",
-        "  open-pinfu: 1 of 4 hands, 3 short (trap hands: 0 of 2; lookalikes: 1 of 2)",
-        "  made-up: 1 of 1 hands, made up from its other parts (trap hands: 0 of 1)",
+        "  open-pinfu: 1 of 4 hands, 3 short (open = True: 0 of 2; pool: 1 of 2)",
+        "  made-up: 1 of 1 hands, made up from its other parts (open = True: 0 of 1)",
+        "  no-yakuman: 1 of 1 hands, yakuman extras not made up (yaku = daisangen (extra): 0 of 2)",
     ]
 
 

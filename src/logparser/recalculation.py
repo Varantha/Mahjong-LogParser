@@ -15,13 +15,16 @@ contract's fu keys (FU_KEYS). Its fu reasons are turned into the fu a player cou
                            tsumo 2 on a tsumo. On a ron it is left out: the raw fu of the
                            open pinfu shape is 20, which Tenhou scores as 30 fu.
 
-It also works out the fu of every split of the hand that has a yaku. The library scores each such
-split and keeps the one worth the most points, as Tenhou does, but it only reports that one; a
-split without a yaku can't win, and the library never scores it.
+It also works out every split of the hand that has a yaku: its sets, the set the winning tile
+completed, and its han, fu and points. The library scores each such split and keeps the one worth the
+most points, as Tenhou does, but it only reports that one; a split without a yaku can't win, and the
+library never scores it.
 
 `points` scores a given han and fu on their own, for re-scoring a hand as if its fu were different.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from mahjong.constants import EAST, NORTH, SOUTH, WEST
@@ -34,6 +37,7 @@ from mahjong.meld import Meld
 
 from logparser.calls import ADDED_KAN, CHI, CLOSED_KAN, OPEN_KAN, PON, Call
 from logparser.situation import situational_yaku
+from logparser.tiles import mpsz
 from logparser.winning_hand import WinningHand
 from logparser.yaku import TENHOU_YAKU_KEYS
 
@@ -134,22 +138,23 @@ class Recalculation:
     points: int  # before honba and riichi sticks
     raw_fu: int  # fu before rounding: the fu breakdown's sum
     fu_breakdown: list[dict]  # [{key, fu}] under the contract's fu keys, in FU_KEYS order
-    split_fu: list[int]  # the fu of each split of the hand that has a yaku, ascending (see _SplitFu)
+    splits: list[dict]  # [{sets, completed, han, fu, points}] of each split that has a yaku, in the order scored
 
 
 def recalculate(hand: WinningHand) -> Recalculation | None:
     """The library's score for a hand whose calls could all be read, or None when the library refuses to
     score it. Tenhou tile IDs are the library's own."""
-    split_fu = _SplitFu()
-    result = HandCalculator.estimate_hand_value(
-        tiles=[*hand.concealed, *(tile for call in hand.calls for tile in call.tiles)],
-        win_tile=hand.winning_tile,
-        melds=[_meld(call) for call in hand.calls],
-        dora_indicators=hand.dora_indicators,
-        ura_dora_indicators=hand.ura_dora_indicators,
-        config=_config(hand.situation),  # a new one per hand: the library changes it while scoring
-        scores_calculator_factory=lambda: split_fu,
-    )
+    scored = _ScoredSplits()
+    with _noting_the_fu_of_each_split(scored):
+        result = HandCalculator.estimate_hand_value(
+            tiles=[*hand.concealed, *(tile for call in hand.calls for tile in call.tiles)],
+            win_tile=hand.winning_tile,
+            melds=[_meld(call) for call in hand.calls],
+            dora_indicators=hand.dora_indicators,
+            ura_dora_indicators=hand.ura_dora_indicators,
+            config=_config(hand.situation),  # a new one per hand: the library changes it while scoring
+            scores_calculator_factory=lambda: scored,
+        )
     if result.error:
         return None
     fu_breakdown = _fu_breakdown(result.fu_details or [], tsumo=hand.situation["tsumo"])
@@ -161,7 +166,7 @@ def recalculate(hand: WinningHand) -> Recalculation | None:
         points=_points(result.cost),
         raw_fu=sum(item["fu"] for item in fu_breakdown),
         fu_breakdown=fu_breakdown,
-        split_fu=split_fu.of_splits(),
+        splits=scored.splits,
     )
 
 
@@ -174,30 +179,65 @@ def points(*, han: int, fu: int, dealer: bool, tsumo: bool) -> int:
     return _points(ScoresCalculator.calculate_scores(han, fu, config))
 
 
-class _SplitFu(ScoresCalculator):
-    """The library's scorer, noting the fu of each reading of the hand it scores.
+class _ScoredSplits(ScoresCalculator):
+    """The library's scorer, noting each split of the hand it scores.
 
     A split arranges the tiles into four sets and a pair, the calls being sets as they were made,
     and says which concealed set or pair the winning tile completed. One arrangement can make
     several splits: in 234m 44m won on a 4m, the 4m completed either the 23m or the 4m.
 
-    The library scores every split that has a yaku, once each, and no split without one. It also
-    scores the hand read as seven pairs, always at 25 fu, and kokushi musou, at 0 fu. Neither is a
-    split, and a split's fu are rounded up to a multiple of 10, so their fu tell them apart.
+    The library works out the fu of a split and, if the split has a yaku, scores it straight
+    after, so a split's fu are noted (`note_fu`) and the scoring that follows completes its record.
+    A split with no yaku is never scored and is dropped when the next split's fu are noted. The
+    library also scores the hand read as seven pairs, always at 25 fu, and kokushi musou, which has
+    no fu to work out. Neither is a split: a split's fu are rounded up to a multiple of 10 (or are
+    20 or 30), so 25 tells seven pairs apart, and kokushi musou is scored with no fu noted.
     """
 
-    NOT_SPLITS_FU = frozenset({25, 0})  # seven pairs, kokushi musou
+    SEVEN_PAIRS_FU = 25
 
     def __init__(self) -> None:
-        self._fu: list[int] = []
+        self.splits: list[dict] = []
+        self._noted: dict | None = None
+
+    def note_fu(self, sets: list[list[int]], completed: list[int], fu: int) -> None:
+        self._noted = None if fu == self.SEVEN_PAIRS_FU else {
+            "sets": [_set_mpsz(tile_set) for tile_set in sorted(sets)],
+            "completed": _set_mpsz(completed),
+            "fu": fu,
+        }
 
     def calculate_scores(self, han: int, fu: int, config: HandConfig, is_yakuman: bool = False):
-        self._fu.append(fu)
-        return super().calculate_scores(han, fu, config, is_yakuman)
+        cost = super().calculate_scores(han, fu, config, is_yakuman)
+        if self._noted is not None:
+            self.splits.append({**self._noted, "han": han, "points": _points(cost)})
+            self._noted = None
+        return cost
 
-    def of_splits(self) -> list[int]:
-        """The fu of each split that has a yaku, ascending."""
-        return sorted(fu for fu in self._fu if fu not in self.NOT_SPLITS_FU)
+
+@contextmanager
+def _noting_the_fu_of_each_split(scored: _ScoredSplits) -> Iterator[None]:
+    """For the length of the block, the library tells `scored` the fu of every split it works out.
+
+    The library offers no hook for this, so its fu calculator is wrapped, and put back when the block ends.
+    """
+    work_out_fu = FuCalculator.calculate_fu
+
+    def noting(hand, win_tile, win_group, config, valued_tiles=None, melds=None):
+        details, fu = work_out_fu(hand, win_tile, win_group, config, valued_tiles, melds)
+        scored.note_fu(hand, win_group, fu)
+        return details, fu
+
+    FuCalculator.calculate_fu = staticmethod(noting)
+    try:
+        yield
+    finally:
+        FuCalculator.calculate_fu = staticmethod(work_out_fu)
+
+
+def _set_mpsz(tile_set: list[int]) -> str:
+    """A set or pair given as tile kinds (0-33, the library's 34-array index), in mpsz, e.g. `456m`."""
+    return mpsz(kind * 4 + 1 for kind in tile_set)  # +1 keeps a five from being the red five
 
 
 def _config(situation: dict) -> HandConfig:
